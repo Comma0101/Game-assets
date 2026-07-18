@@ -1,0 +1,9 @@
+style: cute clean low-poly
+proportions: roughly two heads tall, chunky readable silhouette
+shading: flat toon, no PBR
+pose: neutral A-pose, facing forward, arms slightly out
+background: plain neutral, single flat color
+views:
+  - front
+  - side
+  - back

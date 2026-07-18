@@ -1,0 +1,6 @@
+# Adapter selection. Real providers land in a later plan.
+imagegen_engine: fake   # fake | nano_banana | flux
+mesh_engine: fake       # fake | trellis | meshy | tripo
+views: 3
+art_bible_dir: art-bible
+species_dir: species
