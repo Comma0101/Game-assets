@@ -40,7 +40,7 @@ now, but the design avoids hard-coding assumptions that would block it.
 | Art style | **Cute / clean low-poly** | Easiest for AI-to-3D and asset packs; reads well small; forgiving of jank; cheap to keep cohesive. |
 | Animation | **Minimal (Brotato-style)** | Bob / tilt / squash-stretch / death-pop done **procedurally in Godot** on static meshes. **No rigging / skeletal animation.** This is the key simplifier. |
 | Sourcing approach | **Hybrid (C), AI-generation-led** | Primary path is the AI generation pipeline below. Asset packs (Kenney/Quaternius/Synty) remain an optional cohesion fallback. |
-| Image generator | **Nano Banana** (Gemini image model) | Strong character consistency + multi-view turnaround generation. |
+| Image generator | **Nano Banana Pro** (Gemini 3 Pro Image) — default, swappable | Best-in-class character consistency + native multi-view turnarounds, good API, cheap, zero setup. **FLUX.2** kept as swappable backup (self-hostable → eventual all-local free stack with local Trellis). Midjourney excluded from the automated loop (weak API). |
 | Orchestrator | **Claude / Codex agent** | Drives image gen, 3D conversion, and Godot import steps. |
 | Operating model | **Gated batches** | Human review on the cheap step (images) before spending on 3D conversion. |
 | Image→3D engine | **Trellis (default), swappable** | Free/open-source. Meshy + Tripo kept as drop-in backups via an adapter. |
@@ -97,9 +97,13 @@ Claude/Codex is the brain for the agent steps. Human gates marked **[YOU]**.
     palette.json            # hex colors
     style-anchor.png        # approved hero reference
   pipeline/
-    generate_images.py      # Nano Banana batch generation (Gemini API)
-    image_to_3d.py          # dispatch to selected engine
-    engines/
+    generate_images.py      # batch image generation (dispatch to selected imagegen engine)
+    image_to_3d.py          # dispatch to selected 3D engine
+    imagegen/               # image-generation adapters
+      base.py               # adapter interface
+      nano_banana.py        # default (Gemini 3 Pro Image API)
+      flux.py               # backup (BFL API now; self-host on 4070 later)
+    engines/                # image->3D adapters
       base.py               # adapter interface
       trellis.py            # default (Replicate now; local 4070 later)
       meshy.py              # backup
@@ -122,12 +126,19 @@ Claude/Codex is the brain for the agent steps. Human gates marked **[YOU]**.
   docs/superpowers/specs/   # this spec and future ones
 ```
 
-## 8. Engine Adapter Abstraction
+## 8. Adapter Abstractions
 
-A single interface (`engines/base.py`) with `image_to_mesh(views, options) -> glb`.
-Concrete adapters: `trellis`, `meshy`, `tripo`. Engine chosen via `config.yaml`.
-This makes benchmarking all three on the same turnaround trivial and de-risks the
-Trellis hosting question.
+Two swappable seams, both selected via `config.yaml`:
+
+- **Image generation** (`imagegen/base.py`) — `generate(brief, refs, options) -> images`.
+  Adapters: `nano_banana` (default, Gemini 3 Pro Image), `flux` (backup, self-hostable).
+- **Image→3D** (`engines/base.py`) — `image_to_mesh(views, options) -> glb`.
+  Adapters: `trellis` (default), `meshy`, `tripo`.
+
+This makes benchmarking alternatives on the same input trivial, de-risks the Trellis
+hosting question, and keeps open the **eventual all-local free stack** (FLUX + Trellis
+on the 4070 Super). Adapters are added additively — no shared base is over-abstracted
+beyond these two interfaces.
 
 ## 9. Godot Integration
 
@@ -147,8 +158,12 @@ Trellis hosting question.
 
 ## 11. Open Items to Verify During Planning
 
-- **Exact current Nano Banana model id / Gemini image API** — verify against
-  mid-2026 reality (may be a newer version than assumed).
+- **Nano Banana Pro (Gemini 3 Pro Image) API** — confirm exact model id, reference-
+  image conditioning, and batch/turnaround usage in the Gemini API (researched
+  2026-07-18: Nano Banana Pro is current; Nano Banana 2 Lite / Gemini 3.1 Flash Image
+  are lighter variants).
+- **FLUX.2 backup** — confirm API access and, for the self-host path, whether it fits
+  in the 4070 Super's 12GB VRAM (FLUX.1/quantized fits; FLUX.2 full may need more).
 - **Trellis on Replicate** — confirm endpoint, input format (single vs multi-view),
   cost per run, and `.glb` export.
 - **Trellis self-host on 4070 Super (12GB)** — confirm the model variant fits in
