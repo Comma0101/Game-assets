@@ -9,13 +9,20 @@
 ## 1. Goal
 
 Build a repeatable, agent-driven pipeline that produces cohesive, game-ready 3D
-assets (main character, enemy species, weapons) for a 2.5D Godot game, operated by
-a coding agent (Claude/Codex) as the "brain." The developer is not a 3D artist and
+assets (main character, enemy species, weapons) for a Godot game, operated by a
+coding agent (Claude/Codex) as the "brain." The developer is not a 3D artist and
 wants to avoid manual modeling. The pipeline turns a locked art direction into
-batches of concept images, then into 3D meshes, then into Godot-ready assets.
+batches of concept images, then into 3D meshes, then into engine-ready assets.
 
 This replaces the failed "LLM writes Blender Python" approach, which assembles
 primitives into blobby geometry and cannot produce good character art.
+
+**Scope note:** the first (and only) implemented target is 3D models for a Godot
+game — currently consumed by a 2.5D Brotato-like. The assets are standard 3D
+models, so nothing here is "2.5D-only"; only a couple of animation/orientation
+conventions are tuned to that game. The pipeline is intended to **generalize to
+other games later** (see §13) — that generalization is deliberately *not* built
+now, but the design avoids hard-coding assumptions that would block it.
 
 ## 2. Context & Constraints
 
@@ -149,7 +156,24 @@ Trellis hosting question.
 - **API keys / accounts / billing** the developer needs to provision (Google/Gemini,
   Replicate, and optionally Meshy/Tripo trial keys).
 
-## 12. Success Criteria
+## 12. Future Direction — Generalization (NOT built now)
+
+The pipeline spine — *lock art bible → generate consistent concept images →
+convert/finalize → integrate into engine* — is game-agnostic. A later version can
+introduce **project profiles** that configure four knobs, without rewriting the core:
+
+- **Asset form:** 3D model / 2D sprite / isometric pre-render / pixel / UI-icon / prop
+- **Target engine + export:** Godot / Unity / Unreal / web / plain glTF+PNG
+- **Art style:** low-poly / painterly / realistic / pixel
+- **Animation:** procedural / sprite-sheet / skeletal
+
+"Godot 3D-model, low-poly, procedural-animation" is simply the **first profile**.
+Design guidance for the current build: keep engine/output/integration concerns
+behind seams (config + adapters) so a second profile is additive, but do **not**
+implement any second profile, abstract base class, or unused knob now. YAGNI applies
+— generalize when a real second game demands it.
+
+## 13. Success Criteria
 
 - From a locked art bible + a species list, the agent produces a packet of
   consistent turnaround images with one command, stopping for review.
