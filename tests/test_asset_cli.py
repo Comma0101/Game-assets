@@ -3,6 +3,7 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
+from pipeline.assets.approvals import load_approval_record
 from pipeline.cli import app
 from pipeline.render2d.manifests import AnimationManifest, write_animation_manifest
 
@@ -108,6 +109,87 @@ def test_asset_approve_creates_immutable_hash_bound_record(tmp_path):
     record_path = Path(result.output.strip())
     assert record_path.exists()
     assert record_path.parent == tmp_path / "approvals" / "records"
+
+
+def test_asset_approve_inputs_creates_asset_wide_gate_bound_to_all_sources(tmp_path):
+    manifest, source_root = _write_materialized_manifest(tmp_path)
+    (source_root / "coat.png").write_bytes(b"real-coat-reference")
+    with manifest.open("a") as output:
+        output.write(
+            """\
+  coat:
+    version: 1.0.0
+    input_layout: named_views
+    views:
+      - {name: front, source: coat.png, role: primary}
+"""
+        )
+
+    result = runner.invoke(
+        app,
+        [
+            "asset", "approve-inputs",
+            "--approved-by", "human:test",
+            "--manifest", str(manifest),
+            "--source-root", str(source_root),
+            "--evidence", "external://input-validation.json",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    record = load_approval_record(Path(result.output.strip()))
+    assert record.component_id is None
+    assert record.subject_version == "1.0.0"
+    assert record.kind == "AI3D_INPUT_APPROVED"
+    assert set(record.dependency_hashes) == {
+        "view:base:front",
+        "view:coat:front",
+    }
+    assert record.evidence == ["external://input-validation.json"]
+
+
+def test_asset_wide_input_gate_status_and_reconciliation_follow_source_hashes(
+    tmp_path,
+):
+    manifest, source_root = _write_materialized_manifest(tmp_path)
+    approved = runner.invoke(
+        app,
+        [
+            "asset", "approve-inputs",
+            "--approved-by", "human:test",
+            "--manifest", str(manifest),
+            "--source-root", str(source_root),
+        ],
+    )
+    assert approved.exit_code == 0, approved.output
+    record_path = Path(approved.output.strip())
+
+    active = runner.invoke(
+        app,
+        [
+            "asset", "approval-status", str(record_path),
+            "--manifest", str(manifest),
+            "--source-root", str(source_root),
+        ],
+    )
+    assert active.exit_code == 0, active.output
+    assert active.output.strip() == "active"
+
+    (source_root / "front.png").write_bytes(b"changed-input")
+    reconciled = runner.invoke(
+        app,
+        [
+            "asset", "reconcile", str(record_path),
+            "--manifest", str(manifest),
+            "--source-root", str(source_root),
+            "--invalidated-by", "pipeline:test",
+        ],
+    )
+
+    assert reconciled.exit_code == 0, reconciled.output
+    event = json.loads(Path(reconciled.output.strip()).read_text())
+    assert event["approval_id"] == load_approval_record(record_path).record_id
+    assert event["causes"][0]["dependency"] == "view:base:front"
 
 
 def test_asset_reconcile_writes_invalidation_without_editing_approval(tmp_path):

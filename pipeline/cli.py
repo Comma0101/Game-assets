@@ -13,6 +13,7 @@ from pipeline.assets.candidates import (
 )
 from pipeline.assets.approvals import (
     InvalidationCause,
+    asset_dependency_hashes,
     build_approval_record,
     build_invalidation_event,
     component_dependency_hashes,
@@ -185,6 +186,53 @@ def approve_asset_component(
     typer.echo(str(write_approval_record(record, records_dir)))
 
 
+@asset_app.command("approve-inputs")
+def approve_asset_inputs(
+    approved_by: str = typer.Option(..., "--approved-by"),
+    manifest: Path = _MANIFEST_OPT,
+    source_root: Path = typer.Option(..., "--source-root"),
+    evidence: list[str] = typer.Option([], "--evidence"),
+) -> None:
+    """Approve an exact, validated asset-wide production input set."""
+    loaded = load_asset_manifest(manifest)
+    if loaded.manifest.source_state not in {"validated", "approved"}:
+        raise typer.BadParameter(
+            "asset source_state must be validated or approved before approval"
+        )
+    record = build_approval_record(
+        asset_id=loaded.manifest.asset_id,
+        component_id=None,
+        subject_version=loaded.manifest.version,
+        kind=loaded.manifest.milestone_b_gate,
+        manifest_sha256=manifest_sha256(loaded),
+        dependency_hashes=asset_dependency_hashes(loaded, source_root),
+        upstream_approval_ids=[],
+        approved_by=approved_by,
+        evidence=evidence,
+    )
+    records_dir, _ = _approval_dirs(loaded.root)
+    typer.echo(str(write_approval_record(record, records_dir)))
+
+
+def _current_approval_dependency_hashes(
+    record,
+    *,
+    loaded,
+    source_root: Path,
+    allow_missing: bool,
+) -> dict[str, str]:
+    if record.component_id is None:
+        return asset_dependency_hashes(
+            loaded, source_root, allow_missing=allow_missing
+        )
+    return component_dependency_hashes(
+        loaded,
+        record.component_id,
+        source_root,
+        allow_missing=allow_missing,
+    )
+
+
 def _derive_current_state(
     record,
     *,
@@ -199,8 +247,6 @@ def _derive_current_state(
         return cache[record.record_id]
     if record.record_id in visiting:
         raise typer.BadParameter("approval dependency cycle detected")
-    if record.component_id is None:
-        raise typer.BadParameter("manifest-level approval status is not implemented")
 
     visiting.add(record.record_id)
     upstream_states = {}
@@ -221,8 +267,11 @@ def _derive_current_state(
         record,
         events=events,
         current_manifest_hash=manifest_sha256(loaded),
-        current_dependency_hashes=component_dependency_hashes(
-            loaded, record.component_id, source_root, allow_missing=True
+        current_dependency_hashes=_current_approval_dependency_hashes(
+            record,
+            loaded=loaded,
+            source_root=source_root,
+            allow_missing=True,
         ),
         upstream_states=upstream_states,
     )
@@ -238,10 +287,11 @@ def _state_for_record(
 ):
     record = load_approval_record(record_path)
     loaded = load_asset_manifest(manifest)
-    if record.component_id is None:
-        raise typer.BadParameter("manifest-level approval status is not implemented")
-    current_hashes = component_dependency_hashes(
-        loaded, record.component_id, source_root, allow_missing=True
+    current_hashes = _current_approval_dependency_hashes(
+        record,
+        loaded=loaded,
+        source_root=source_root,
+        allow_missing=True,
     )
     records_dir, events_dir = _approval_dirs(loaded.root)
     events = load_invalidation_events(events_dir)
