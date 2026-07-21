@@ -39,15 +39,67 @@ components:
   base:
     version: 1.0.0
     dependencies: []
+    input_layout: named_views
+    views:
+      - {name: front, source: 01_Base/01_base_front.png, role: primary, provider_tag: front, sha256: null}
+      - {name: left, source: 01_Base/02_base_left_side.png, role: primary, provider_tag: left, sha256: null}
+      - {name: back, source: 01_Base/03_base_back.png, role: primary, provider_tag: back, sha256: null}
+      - {name: front_three_quarter, source: 01_Base/04_base_three_quarter_front.png, role: primary, provider_tag: front-left three-quarter, sha256: null}
+      - {name: source_sheet, source: 00_SourceSheets/base_master_sheet.png, role: audit, sha256: null}
   hair:
     version: 1.0.0
     dependencies: [base]
+    input_layout: named_views
+    views:
+      - {name: front, source: 02_Hair/08_hair_front.png, role: supplementary, sha256: null}
+      - {name: side, source: 02_Hair/09_hair_side.png, role: supplementary, sha256: null}
+      - {name: back, source: 02_Hair/10_hair_back.png, role: supplementary, sha256: null}
+      - {name: three_quarter, source: 02_Hair/11_hair_three_quarter.png, role: supplementary, sha256: null}
+      - {name: top, source: 02_Hair/12_hair_top.png, role: supplementary, sha256: null}
+      - {name: exploded_masses, source: 02_Hair/hair_exploded_mass_groups.png, role: diagnostic, sha256: null}
+      - {name: source_sheet, source: 00_SourceSheets/hair_master_sheet.png, role: audit, sha256: null}
   coat:
     version: 1.0.0
     dependencies: [base]
+    input_layout: named_views
+    views:
+      - {name: front, source: 03_Coat/13_coat_front.png, role: primary, provider_tag: front, sha256: null}
+      - {name: left, source: 03_Coat/14_coat_left_side.png, role: primary, provider_tag: left, sha256: null}
+      - {name: back, source: 03_Coat/15_coat_back.png, role: primary, provider_tag: back, sha256: null}
+      - {name: front_three_quarter, source: 03_Coat/16_coat_three_quarter_front.png, role: primary, provider_tag: front-left three-quarter, sha256: null}
+      - {name: back_three_quarter, source: 03_Coat/17_coat_three_quarter_back.png, role: supplementary, sha256: null}
+      - {name: exploded_construction, source: 03_Coat/coat_exploded_construction.png, role: diagnostic, sha256: null}
+      - {name: source_sheet, source: 00_SourceSheets/coat_master_sheet.png, role: audit, sha256: null}
   communicator:
     version: 1.0.0
     dependencies: [base]
+    input_layout: named_views
+    views:
+      - {name: front, source: 04_Communicator/18_communicator_closed_front.png, role: primary, provider_tag: front, sha256: null}
+      - {name: left, source: 04_Communicator/20_communicator_left_side.png, role: primary, provider_tag: left, sha256: null}
+      - {name: back, source: 04_Communicator/19_communicator_closed_back.png, role: primary, provider_tag: back, sha256: null}
+      - {name: front_three_quarter, source: 04_Communicator/24_communicator_three_quarter.png, role: primary, provider_tag: front-left three-quarter, sha256: null}
+      - {name: right, source: 04_Communicator/21_communicator_right_side.png, role: supplementary, sha256: null}
+      - {name: top, source: 04_Communicator/22_communicator_top.png, role: supplementary, sha256: null}
+      - {name: bottom, source: 04_Communicator/23_communicator_bottom.png, role: supplementary, sha256: null}
+      - {name: open_active, source: 04_Communicator/25_communicator_open_active.png, role: supplementary, sha256: null}
+      - {name: hand_scale, source: 04_Communicator/26_communicator_hand_scale.png, role: diagnostic, sha256: null}
+      - {name: emissive, source: 04_Communicator/communicator_emissive_reference.png, role: diagnostic, sha256: null}
+      - {name: orthographic_source_sheet, source: 00_SourceSheets/communicator_orthographic_master_sheet.png, role: audit, sha256: null}
+      - {name: active_source_sheet, source: 00_SourceSheets/communicator_active_master_sheet.png, role: audit, sha256: null}
   accessories:
     version: 1.0.0
     dependencies: [coat, communicator]
+    input_layout: reference_only
+    views:
+      - {name: communicator_attachment, source: 05_Accessories/communicator_attachment_sheet.png, role: supplementary, sha256: null}
+      - {name: primary_signal_strap, source: 05_Accessories/primary_signal_strap_sheet.png, role: supplementary, sha256: null}
+      - {name: coat_hardware, source: 05_Accessories/coat_hardware_sheet.png, role: supplementary, sha256: null}
+      - {name: ear_device, source: 05_Accessories/ear_device_sheet.png, role: supplementary, sha256: null}
+      - {name: source_sheet, source: 00_SourceSheets/accessories_master_sheet.png, role: audit, sha256: null}
+
+references:
+  - {name: approved_concept_board, source: 00_SourceSheets/approved_concept_board_style_reference_only.png, role: style_reference, sha256: null}
+  - {name: approved_proportion_comparison, source: 00_SourceSheets/approved_proportion_comparison.png, role: diagnostic, sha256: null}
+  - {name: geometry_clay, source: 06_Clay/27_geometry_clay_views.png, role: diagnostic, sha256: null}
+  - {name: final_appearance, source: 07_FinalReference/28_final_appearance_reference.png, role: style_reference, sha256: null}

@@ -5,7 +5,9 @@ from pipeline.assets.models import (
     AssetBrief,
     AssetManifest,
     ComponentSpec,
+    NamedView,
     ProportionConstraint,
+    SheetSlice,
 )
 
 __all__ = [
@@ -13,6 +15,8 @@ __all__ = [
     "AssetManifest",
     "ComponentSpec",
     "LoadedAssetManifest",
+    "NamedView",
     "ProportionConstraint",
+    "SheetSlice",
     "load_asset_manifest",
 ]

@@ -1,9 +1,17 @@
 import re
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 _SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+_VIEW_NAME = re.compile(r"^[a-z0-9]+(?:[_-][a-z0-9]+)*$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+InputLayout = Literal["named_views", "horizontal_sheet", "reference_only"]
+ViewRole = Literal[
+    "primary", "supplementary", "diagnostic", "style_reference", "audit"
+]
 
 
 class AssetBrief(BaseModel):
@@ -42,6 +50,49 @@ class ProportionConstraint(BaseModel):
         return self
 
 
+class NamedView(BaseModel):
+    """A semantically named input whose list position is authoritative."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str
+    source: Path
+    role: ViewRole
+    provider_tag: str | None = None
+    sha256: str | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _valid_name(cls, value: str) -> str:
+        if not _VIEW_NAME.fullmatch(value):
+            raise ValueError("view name must be lowercase snake_case or kebab-case")
+        return value
+
+    @field_validator("sha256")
+    @classmethod
+    def _valid_sha256(cls, value: str | None) -> str | None:
+        if value is not None and not _SHA256.fullmatch(value):
+            raise ValueError("sha256 must be 64 lowercase hexadecimal characters")
+        return value
+
+
+class SheetSlice(BaseModel):
+    """Semantic name for one equal-width horizontal sheet segment."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str
+    index: int = Field(ge=0)
+    role: ViewRole = "primary"
+
+    @field_validator("name")
+    @classmethod
+    def _valid_name(cls, value: str) -> str:
+        if not _VIEW_NAME.fullmatch(value):
+            raise ValueError("sheet slice name must be lowercase and semantic")
+        return value
+
+
 class ComponentSpec(BaseModel):
     """A versioned component and its component-level dependencies."""
 
@@ -49,6 +100,10 @@ class ComponentSpec(BaseModel):
 
     version: str
     dependencies: list[str] = Field(default_factory=list)
+    input_layout: InputLayout = "named_views"
+    views: list[NamedView] = Field(default_factory=list)
+    sheet_source: Path | None = None
+    sheet_slices: list[SheetSlice] = Field(default_factory=list)
 
     @field_validator("dependencies")
     @classmethod
@@ -56,6 +111,30 @@ class ComponentSpec(BaseModel):
         if len(value) != len(set(value)):
             raise ValueError("component dependencies must be unique")
         return value
+
+    @model_validator(mode="after")
+    def _validate_input_layout(self) -> "ComponentSpec":
+        if self.input_layout == "named_views":
+            if self.sheet_source is not None or self.sheet_slices:
+                raise ValueError("named_views cannot declare sheet fields")
+        elif self.input_layout == "horizontal_sheet":
+            if self.sheet_source is None or not self.sheet_slices:
+                raise ValueError(
+                    "horizontal_sheet requires sheet_source and named sheet_slices"
+                )
+            if self.views:
+                raise ValueError("horizontal_sheet cannot also declare named views")
+            indexes = [item.index for item in self.sheet_slices]
+            if sorted(indexes) != list(range(len(indexes))):
+                raise ValueError("horizontal_sheet slice indexes must be contiguous")
+
+        names = [view.name for view in self.views]
+        if len(names) != len(set(names)):
+            raise ValueError("view names must be unique within a component")
+        slice_names = [item.name for item in self.sheet_slices]
+        if len(slice_names) != len(set(slice_names)):
+            raise ValueError("sheet slice names must be unique within a component")
+        return self
 
 
 class AssetManifest(BaseModel):
@@ -77,6 +156,7 @@ class AssetManifest(BaseModel):
     brief: AssetBrief
     proportions: ProportionConstraint
     components: dict[str, ComponentSpec]
+    references: list[NamedView] = Field(default_factory=list)
 
     @field_validator("asset_id")
     @classmethod
@@ -109,4 +189,7 @@ class AssetManifest(BaseModel):
                     raise ValueError(
                         f"component {component_id!r} cannot depend on itself"
                     )
+        reference_names = [reference.name for reference in self.references]
+        if len(reference_names) != len(set(reference_names)):
+            raise ValueError("top-level reference names must be unique")
         return self
