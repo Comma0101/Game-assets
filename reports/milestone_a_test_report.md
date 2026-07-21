@@ -6,24 +6,28 @@ Branch: `feat/velvet-signal-pipeline`
 
 ## Result
 
-Milestone A verification completed against the manifest-driven generic asset lane
-while retaining the original species pipeline.
+The manifest-driven generic asset lane, including the prerendered-2D delivery
+contracts, passes the deterministic suite while retaining the original species lane.
 
 ```bash
 PYTHONHASHSEED=0 uv run pytest -q
 ```
 
 ```text
-........................................................................ [ 62%]
-...........................................                              [100%]
-115 passed in 0.28s
+........................................................................ [ 45%]
+........................................................................ [ 90%]
+...............                                                          [100%]
+159 passed in 0.33s
 ```
 
-Exit status: `0`. The original 23-test suite remains present; 92 tests cover the
-generic manifest, named views, immutable approvals/invalidation, provider packages,
-candidate ingestion, validation/scorecards, CLI, and Blender import boundary.
+Exit status: `0`. The original 23 tests remain present. Added coverage includes
+generic manifests and named views, immutable approvals/invalidation, offline provider
+packages, real-file candidate ingestion, candidate dispositions, pending proportion
+art lock, fixed camera/render profiles, face strategies, animation manifests,
+per-frame timing, frame gates, trimming, atlas planning, performance reports, CLI,
+and the Blender import boundary.
 
-`git diff --check` also exited `0` with no output before this report was written.
+`git diff --check` exited `0` with no output before the implementation commit.
 
 ## Environment
 
@@ -36,70 +40,51 @@ candidate ingestion, validation/scorecards, CLI, and Blender import boundary.
 
 ## CLI verification
 
-`uv run python -m pipeline.cli --help` exited `0` and showed the unchanged legacy
-commands `generate`, `approve`, and `convert`, plus the new `asset` group.
+Top-level help still shows `generate`, `approve`, and `convert`, plus the additive
+`asset` group. Generic help includes manifest/views, approval/invalidation,
+provider-package, candidate/scorecard, reference validation, and `render2d` commands.
 
-`uv run python -m pipeline.cli asset --help` exited `0` and showed:
+`asset render2d --help` exposes `validate-manifest`, `validate-frames`, and
+`performance-report`. These validate supplied evidence and never import Blender or
+generate image output.
 
-- `validate` and `views`;
-- `approve`, `approval-status`, `invalidate`, and `reconcile`;
-- `package`;
-- `ingest-candidate`;
-- `init-scorecard`; and
-- `validate-candidate`; and
-- `validate-references`.
+## Git LFS policy
 
-## Git LFS policy verification
-
-`git check-attr filter` reported `lfs` for all requested examples:
-
-```text
-*.blend: filter: lfs
-*.glb: filter: lfs
-*.fbx: filter: lfs
-assets/example/textures/a.png: filter: lfs
-assets/example/previews/a.webp: filter: lfs
-assets/example/provider.zip: filter: lfs
-```
-
-No production binaries were added during Milestone A.
+The requested `.blend`, `.glb`, `.fbx`, asset texture/preview image, and provider
+archive patterns resolve to the `lfs` filter. No production binary or rendered asset
+was added during Milestone A.
 
 ## Behavioral evidence
 
 The suite verifies that:
 
-- `AssetManifest` and `AssetBrief` reject invalid proportions, dependency gaps, and
-  dependency cycles;
-- legacy mesh adapter requests/results remain valid while generic requests can carry
-  ordered named inputs, provenance, and multiple artifact records;
-- manifest list order, not filename order, controls semantic views;
-- generic sheet splitting fails unless `input_layout: horizontal_sheet` is explicit;
-- the legacy equal-width splitter remains operational;
-- approvals and invalidations are append-only files;
-- source, manifest, component-version, and upstream approval changes affect derived
-  approval state;
-- declared hashes are enforced for every named-view role, and top-level reference
-  bytes participate in approval validity;
-- changed or deleted sources create cause-specific invalidation evidence;
-- approval/invalidation IDs are path-safe and verified against canonical record
-  content when written or loaded;
-- Meshy, Tripo, Rodin, and Trellis packages are offline, deterministic, hash-verified,
-  and state that they contain no provider output;
-- candidate ingestion requires a real existing file, preserves its original bytes,
-  and records unknown metadata rather than inventing it;
-- an out-of-range adult proportion is flagged for review, a juvenile assessment
-  fails, and an unknown reference/candidate measurement remains unresolved;
-- reference-set validation records the exact source hashes associated with its
-  proportion and maturity evidence;
-- a GLB-like header is not accepted as proof of geometry, topology, rig, animation,
-  material, or runtime export quality; and
-- importing every normal `pipeline` module does not import `bpy`.
+- legacy commands, `SpeciesBrief`, `APPROVED`, fake adapters, and equal-width splitting
+  retain their behavior;
+- generic sheets split only under explicit `input_layout: horizontal_sheet`;
+- named views and exact source hashes are authoritative;
+- approval and invalidation records are immutable and content-verified;
+- current hashes and upstream state derive approval validity;
+- provider packages are deterministic, provider-specific, offline, and contain no
+  claimed provider output;
+- candidate ingestion preserves actual original bytes and unknown metadata;
+- candidates may pass for fixed-view/animation/reference roles independently of a
+  realtime-3D disposition;
+- pending `B — 3.0 heads` provenance is recorded without numeric rejection or body
+  deformation, while juvenile identity still fails;
+- runtime manifests support held timing, straight alpha, stable anchors, frame
+  sequences, and atlases;
+- supplied frame evidence covers readability, alpha, stability, flicker, seams,
+  contamination, cropping, comfort, and padding;
+- reports calculate frame counts, atlas memory, duration, occupancy, bounds, disk
+  size, and duplicate savings; and
+- importing normal `pipeline` modules does not import `bpy`.
 
 ## Milestone B gate
 
-Milestone B has not started. The repository contains no fabricated GPT Work export,
-provider candidate, Blender scene, visual evidence, rig, animation, or final GLB.
+Milestone B has not started. There is no fabricated GPT Work export, provider
+candidate, Blender scene, visual evidence, rig, animation, rendered frame, atlas, or
+GLB. The gate remains a validated real Work export plus an active hash-bound
+`AI3D_INPUT_APPROVED` approval.
 
-The gate remains: obtain the real GPT Work production export, validate its named
-inputs and hashes, then create an active hash-bound `AI3D_INPUT_APPROVED` record. Only
-after that gate may the actual provider bakeoff and Blender production work begin.
+The primary future verdict is `READY FOR 2D DESKTOP RUNTIME PROTOTYPE`; the optional
+`READY FOR REALTIME 3D BAKEOFF` verdict is independent.

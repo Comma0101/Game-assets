@@ -10,71 +10,61 @@ uv run python -m pipeline.cli approve slime
 uv run python -m pipeline.cli convert
 ```
 
-`SpeciesBrief`, the `species/<name>/` layout, the `APPROVED` marker, deterministic
-fake adapters, and legacy horizontal-sheet splitting retain their current behavior.
-No existing species must be migrated to an asset manifest.
+`SpeciesBrief`, `species/<name>/`, the legacy `APPROVED` marker, deterministic fake
+adapters, and legacy horizontal-sheet splitting keep their behavior. No existing
+species must migrate to an asset manifest.
 
-## Model mapping
+## Contract mapping
 
 | Species lane | Generic asset lane | Migration rule |
 |---|---|---|
-| `SpeciesBrief(name, prompt)` | `AssetBrief` | Add a separate model; do not widen `SpeciesBrief` into an unrelated production schema. |
-| `species/<name>/` | `assets/<asset-id>/` | Parallel roots. Existing species paths remain unchanged. |
-| One `turnaround.png` | Explicit named view records | Named views and their roles are authoritative. |
-| Global `views: int` | Per-component named views | No generic ordering from filenames or directory iteration. |
-| `split_views(..., n)` | Direct named inputs; opt-in sheet splitter | Generic splitting requires `input_layout: horizontal_sheet`. |
-| `APPROVED` marker | Immutable approval records + invalidation events | Do not reinterpret or delete legacy markers. |
-| One `model.glb` | Provider candidates, selected candidate, derived work, exports | Preserve originals and provenance. |
-| `convert_batch()` | Manifest-driven package/ingest/validate flow | Keep the old loop and add new orchestration beside it. |
+| `SpeciesBrief(name, prompt)` | `AssetBrief` | Separate model; do not widen the legacy type. |
+| `species/<name>/` | `assets/<asset-id>/` | Parallel roots; species paths do not move. |
+| One `turnaround.png` | Explicit named views | Semantic names and manifest list order are authoritative. |
+| Global `views: int` | Per-component named views | Never infer generic meaning from filenames. |
+| Equal-width splitter | Direct inputs or opt-in sheet split | Generic sheets require `input_layout: horizontal_sheet`. |
+| `APPROVED` marker | Immutable records + invalidation events | Do not reinterpret or delete legacy markers. |
+| One `model.glb` | Multiple source, candidate, 2D, 3D, and preview artifacts | Preserve original bytes, hashes, and provenance. |
+| Static mesh conversion | Source mode + delivery mode | A Blender animation source can deliver 2D, 3D, or hybrid outputs. |
+| `convert_batch()` | Manifest-driven orchestration | Keep the old loop and add generic operations beside it. |
 
-## Configuration
+## Delivery modes
+
+Generic assets declare one of `realtime_3d`, `prerendered_2d`, or `hybrid`. This does
+not change legacy `convert`. Velvet Signal uses `prerendered_2d` with
+`blender_3d_animation` as its source and `glb_prototype` as a secondary output.
+
+The generic result model therefore permits several provenance-bearing artifacts
+instead of treating one output mesh path as universal. Existing mesh adapters and
+fake adapters retain their prior request/result construction and are not asked to
+invent render or provider metadata.
+
+## Approvals
+
+There is no automatic conversion from legacy `APPROVED` to a generic approval. A
+legacy marker only authorizes its existing species conversion. A generic approval is
+valid for exact subject, manifest, source, and dependency hashes.
+
+Invalidation never edits an approval. A separate event and live hash comparison make
+the prior record inactive, after which the changed version needs a new approval.
+
+## Configuration and rollout
 
 `config.yaml` remains the default species configuration. Velvet uses
-`config/velvet-signal.yaml`, which points to `assets/velvet-signal/asset.yaml` and
-declares provider package and validation policy. Loading a generic profile must not
-change the defaults of `pipeline.config.Config` used by existing tests and commands.
+`config/velvet-signal.yaml` and `assets/velvet-signal/asset.yaml`. Loading that profile
+does not alter `pipeline.config.Config` defaults.
 
-## Adapter evolution
+The additive rollout is:
 
-The current mesh adapter accepts `MeshRequest(views: list[Path], out_path: Path)` and
-returns one `mesh_path`. Existing adapters and tests keep that contract.
+1. preserve the original 23 tests and legacy commands;
+2. load generic manifests and named inputs;
+3. add immutable approvals and dependency invalidation;
+4. prepare offline provider packages and ingest real candidates;
+5. model source/delivery modes and prerendered-2D runtime contracts;
+6. gate Blender work on validated real production input and active approval;
+7. derive canonical 2D runtime outputs and optional realtime artifacts from the same
+   source graph.
 
-Generic provider work needs named inputs and multiple provenance-bearing artifacts.
-The implementation may add optional backward-compatible fields or adjacent generic
-request/result models. It must not force legacy fake adapters to fabricate provider
-metadata and must not label their test placeholder as a real candidate.
-
-## Approval migration
-
-There is no automatic conversion from `APPROVED` to generic approval. A marker only
-means that a legacy species turnaround may enter `convert_batch()`. A generic approval
-is valid only for the exact manifest, subject version, source hashes, and dependency
-hashes recorded at creation.
-
-Invalidation never edits an approval record. An event plus hash comparison determines
-that the old approval is inactive, after which the new version needs its own approval.
-
-## Horizontal sheets
-
-Legacy generated turnarounds remain horizontally split into equal-width views using
-the configured integer. For a generic asset:
-
-- explicit named image files are used directly;
-- source sheets remain audit/reference material by default; and
-- splitting is legal only when the component explicitly declares
-  `input_layout: horizontal_sheet` and the manifest supplies the semantic output view
-  names.
-
-## Rollout sequence
-
-1. Keep the 23-test baseline green.
-2. Add generic models and manifest loading without changing legacy models.
-3. Add named views and explicit-layout checks.
-4. Add append-only approvals, invalidation events, and derived validity.
-5. Add offline provider package preparation.
-6. Add real-file candidate ingestion and normal-Python validation.
-7. Gate all Blender/rig/export work behind validated production input and an active
-   `AI3D_INPUT_APPROVED` record.
-
-The legacy lane can be deprecated only in a future, separately approved migration.
-Nothing in the Velvet work schedules its removal.
+Nothing in the Velvet work schedules removal of the species lane. Equal-width
+`split_views` may be deprecated later as a *generic default*, but remains supported
+for legacy use and explicitly declared generic sheets.

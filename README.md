@@ -1,13 +1,15 @@
-# 3D Asset Pipeline
+# Generic Art-to-Asset Pipeline
 
-Agent-driven pipeline that turns a locked art bible into consistent turnaround
-images and then 3D meshes. It now has two compatible lanes:
+Agent-driven pipeline with two compatible lanes:
 
 - the original species generate → approve → convert flow; and
-- a manifest-driven generic asset control plane for Velvet Signal.
+- a manifest-driven generic asset control plane that supports realtime 3D,
+  prerendered 2D, and hybrid delivery.
 
 See `docs/VELVET_SIGNAL_PIPELINE.md` for the generic lane and
-`docs/MIGRATION_FROM_SPECIES_PIPELINE.md` for the compatibility contract.
+`docs/MIGRATION_FROM_SPECIES_PIPELINE.md` for the compatibility contract. Velvet
+Signal's primary target is a fixed-camera, transparent, prerendered-2D desktop
+runtime; Blender is its animation source and GLB is optional.
 
 ## Setup
 ```bash
@@ -59,6 +61,17 @@ uv run python -m pipeline.cli asset ingest-candidate /path/to/download.glb \
 Use `uv run python -m pipeline.cli asset --help` for approval, invalidation,
 reconciliation, scorecard, and validation commands.
 
+Prerendered-2D contracts can be inspected without Blender:
+
+```bash
+uv run python -m pipeline.cli asset render2d validate-manifest animation.json
+uv run python -m pipeline.cli asset render2d validate-frames frame-metrics.json
+uv run python -m pipeline.cli asset render2d performance-report metrics.json \
+  --output performance-report.json
+```
+
+These commands validate real supplied evidence; they do not create frames.
+
 Generic approvals are immutable, hash-bound JSON records. Source or dependency
 changes make them inactive through derived state and produce separate invalidation
 events; approval files are never edited in place.
@@ -66,12 +79,17 @@ events; approval files are never edited in place.
 ## Milestone boundary
 
 Milestone A provides manifests, named views, approvals, manual provider packages,
-candidate ingestion, and normal-Python validation. The repository does not contain a
-fabricated Work export, provider result, Blender scene, rig, animation, or final GLB.
+candidate ingestion, render/runtime schemas, and normal-Python validation. The
+repository does not contain a fabricated Work export, provider result, Blender scene,
+rig, animation, frame sequence, atlas, visual evidence, or final GLB.
 
 Milestone B remains blocked until the real GPT Work production export passes input
 validation and receives an active, hash-bound `AI3D_INPUT_APPROVED` record. Normal
 pytest does not import or require `bpy`.
+
+Milestone B's primary possible verdict is
+`READY FOR 2D DESKTOP RUNTIME PROTOTYPE`. The optional
+`READY FOR REALTIME 3D BAKEOFF` verdict is independent.
 
 ## Configuration
 Edit `config.yaml` to select legacy adapters. `fake` adapters are the default and

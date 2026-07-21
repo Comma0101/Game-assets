@@ -1,5 +1,10 @@
 # Velvet Signal Generic Lane Design
 
+> Historical decision record: the parallel generic lane remains accepted, but its
+> realtime-first delivery and mandatory 3.0-head assumptions are superseded by
+> `docs/adr/0001-prerendered-2d-primary-delivery.md`. Do not use this document to
+> enforce a numeric proportion or make GLB the primary Velvet deliverable.
+
 Date: 2026-07-21
 
 Status: approved with proportion, immutable-approval, and milestone amendments

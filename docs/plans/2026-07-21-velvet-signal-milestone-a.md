@@ -1,5 +1,12 @@
 # Velvet Signal Milestone A Implementation Plan
 
+> Historical executed plan: the generic-lane tasks remain valid, but proportion and
+> delivery-target details are superseded by
+> `docs/adr/0001-prerendered-2d-primary-delivery.md` and
+> `2026-07-21-prerendered-2d-milestone-a.md`. The current manifest uses
+> `pending_art_lock`; examples below showing an approved 3.0 target must not be reused
+> as current production policy.
+
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
 **Goal:** Build a manifest-driven generic asset control plane for Velvet Signal while preserving every legacy species behavior and blocking all Blender/provider claims until real validated inputs exist.

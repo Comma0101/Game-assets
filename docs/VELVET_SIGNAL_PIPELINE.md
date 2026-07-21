@@ -1,190 +1,210 @@
 # Velvet Signal Generic Asset Pipeline
 
-## Purpose and milestone gate
+## Product target and architecture
 
-Velvet Signal uses a parallel generic asset lane rooted at
-`assets/velvet-signal/asset.yaml`. The existing species lane remains operational and
-keeps its current generate → approve → convert behavior.
+Velvet Signal uses the parallel generic asset lane rooted at
+`assets/velvet-signal/asset.yaml`. The existing species lane remains operational with
+its generate → approve → convert behavior.
 
-Milestone A builds the reproducible control plane: schemas, named inputs, immutable
-approvals, deterministic manual provider packages, candidate ingestion, scorecards,
-validation, CLI commands, and templates. Milestone A does not claim that a provider
-ran or that Blender work exists.
+The primary product target is a high-quality 2D desktop companion. The experiential
+benchmark is the presentation standard associated with VPet: readable character art,
+many animation states, transparent compositing, tactile interaction, autonomous daily
+behavior, smooth transitions, high perceived life density, low runtime cost, and
+long-term visual comfort. This is a benchmark for experience, not an assertion that
+Velvet Signal copies VPet assets or implementation.
+
+Velvet Signal declares:
+
+```yaml
+delivery_mode: prerendered_2d
+source_mode: blender_3d_animation
+secondary_outputs: [glb_prototype]
+```
+
+These are generic manifest choices. Other assets may select `realtime_3d` or `hybrid`.
+The realtime-compatible provider and Blender architecture is retained.
+
+## Production flow
+
+```text
+approved character art
+  -> optional AI-generated 3D volume
+  -> Blender cleanup, rig, and actions
+  -> locked fixed-camera transparent rendering
+  -> non-destructive face/detail correction
+  -> PNG frame sequences + sprite atlases + JSON animation manifests
+  -> 2D desktop runtime
+```
+
+The Blender scene is the primary source asset. It may also produce previews,
+marketing renders, and an optional archival or prototype GLB. A realtime verdict is
+independent and does not block the desktop runtime verdict.
+
+## Milestones and input gate
+
+Milestone A is the reproducible control plane: manifest schemas, named inputs,
+immutable approvals, deterministic manual provider packages, candidate ingestion and
+scorecards, render profiles, runtime 2D contracts, validation reports, CLI commands,
+and operator documentation. It does not claim that a provider ran or that a Blender
+render exists.
 
 Milestone B begins only after the real GPT Work production export is present, passes
-input validation, and receives an active `AI3D_INPUT_APPROVED` approval whose source
-hashes still match. No placeholder Work export, provider mesh, `.blend`, render, rig,
-animation, or GLB can satisfy that gate.
+input validation, and receives an active `AI3D_INPUT_APPROVED` approval bound to its
+exact source and manifest hashes. Placeholder Work files, provider meshes, `.blend`
+files, frames, rigs, animations, or GLBs cannot satisfy that gate.
+
+Milestone B's primary verdict is:
+
+```text
+READY FOR 2D DESKTOP RUNTIME PROTOTYPE
+```
+
+The independent secondary verdict is:
+
+```text
+READY FOR REALTIME 3D BAKEOFF
+```
 
 ## On-disk layout
 
 ```text
 assets/velvet-signal/
-  asset.yaml                         # AssetManifest source of truth
-  approvals/
-    records/                         # immutable approval records
-    invalidations/                   # immutable invalidation events
-  packages/<provider>/<package-id>/  # deterministic manual-upload inputs
-  candidates/<provider>/<id>/
-    original/                        # unchanged downloaded provider files
-    candidate.json                   # hashes, parameters, provenance
-    scorecard.json                   # validation and human scores
-  work/                              # approved derived work only
-  exports/                           # validated release artifacts only
+  asset.yaml
+  approvals/{records,invalidations}/
+  packages/<provider>/<package-id>/
+  candidates/<provider>/<candidate-id>/
+    original/
+    candidate.json
+    scorecard.json
+  work/
+  runtime_2d/<animation>/
+    source_frames/       # immutable high-resolution renders
+    corrections/        # non-destructive layers and provenance
+    frames/              # final canonical PNG frames
+    atlas.png
+    animation.json
+    reports/
+  exports/               # validated release artifacts only
 ```
 
-Raw production inputs remain external and uncommitted until explicitly approved for
-repository storage. Manifest paths are relative and portable; hashes identify file
-content.
+Raw production inputs remain external and uncommitted until approved for repository
+storage. Relative paths keep manifests portable; SHA-256 hashes identify content.
 
-## Core manifest contracts
+## Inputs, components, and views
 
-`AssetManifest` describes one versioned asset and contains:
+`AssetManifest` holds a stable asset identity, `AssetBrief`, delivery/source modes,
+versioned components, explicit named views, dependencies, approvals, optional
+prerendered-2D specifications, and secondary outputs.
 
-- a stable `asset_id`, display name, manifest schema version, and asset version;
-- an `AssetBrief` with identity, intended use, production constraints, and rejection
-  criteria;
-- components such as base, hair, coat, accessories, and communicator;
-- explicit named `views` for each component, including a semantic name, role,
-  relative source path, SHA-256 hash when materialized, and upload eligibility;
-- source sheets classified as audit/reference inputs;
-- measurable proportion and maturity constraints;
-- dependency edges between sources, packages, candidates, selections, and production
-  artifacts; and
-- required approval gates.
-
-Named views are authoritative. A number in a filename never establishes meaning or
-order. A generic component may be split only when it explicitly declares:
+Named views are authoritative. A filename number never establishes meaning or order.
+A generic sheet may be split only when its component explicitly declares:
 
 ```yaml
 input_layout: horizontal_sheet
 ```
 
-Source sheets default to `reference_only` and are never split implicitly.
+Source sheets default to audit/reference material and are never split implicitly.
 
-## Proportion and maturity validation
+## Proportion and identity lock
 
-The selected production label is `B — 3.0 heads`. It is both provenance and a
-machine-readable constraint:
+`B — 3.0 heads` remains historical provenance, not a mandatory geometry rule. Until
+the final production reference explicitly locks a measurable target, Velvet declares:
 
 ```yaml
 proportions:
+  status: pending_art_lock
   provenance_label: "B — 3.0 heads"
-  target_head_ratio: 3.0
-  allowed_range: [2.95, 3.10]
+  target_head_ratio: null
+  allowed_range: null
   measurement_method: total_height_divided_by_crown_to_chin
   maturity_constraint: adult
-  approved_reference: "external://VelvetSignal_AI3D_Input/00_SourceSheets/approved_proportion_comparison.png"
+  approved_reference: null
+  auto_rescale_on_conflict: false
 ```
 
-There is a documented source discrepancy: the approved painted silhouette visually
-reads taller than a literal three-skull-height mannequin. The approved mature adult
-silhouette remains the visual source of truth, but `3.0` is not discarded as mere
-text. Reference-set and candidate scorecards record the measured ratio, method,
-measurement evidence, maturity assessment, and drift.
+Measurements are still recorded, but the pending number is not enforced and never
+triggers automatic deformation. The mandatory constraints are unmistakably adult
+identity, a mature face, stable silhouette and identity, and readability at the
+target desktop size. Readability may come from camera, framing, output resolution,
+face shapes, overlays, silhouette control, and posing.
 
-Validation rules are deliberately conservative:
+When art direction locks the ratio, a new manifest version supplies a target, range,
+method, and exact approved reference. That change invalidates hash-bound dependent
+approvals and requires new approval records.
 
-1. A measured value outside `[2.95, 3.10]` is flagged.
-2. Any visibly juvenile identity is rejected regardless of numeric ratio.
-3. A disagreement between the numeric constraint and the approved adult silhouette
-   becomes `review_required`; the pipeline never rescales or compresses the body
-   automatically.
-4. A human adjudication must cite the approved reference and creates a new immutable
-   approval for the adjudicated version.
+## Provider candidates
 
-This makes drift testable without allowing an ambiguous label to damage the approved
-silhouette.
+Offline preparers for Meshy, Tripo, Rodin, and Trellis consume semantic named views
+and emit deterministic provider-specific upload packages. They do not call provider
+APIs, contain credentials, or fabricate output. Candidate ingestion accepts only a
+real provider download, preserves its bytes, and records its hashes, parameters,
+package provenance, model/version when known, and license evidence.
 
-## Immutable approvals and invalidation
+Candidates are evaluated for body volume, silhouette, clothing and hair mass,
+poseability, fixed-camera render quality, and Blender cleanup cost. A candidate may
+receive one or more dispositions:
 
-Generic approvals are append-only records. Each record includes:
+- `accept_as_animation_source`
+- `accept_as_fixed_view_render_source`
+- `accept_as_body_volume_reference`
+- `accept_as_hair_mass_reference`
+- `accept_as_material_reference`
+- `accept_as_realtime_3d_candidate`
+- `reject`
 
-- a stable record ID and creation timestamp;
-- asset, component, subject type, and exact subject version;
-- approval kind, including `AI3D_INPUT_APPROVED`;
-- the manifest hash and all dependency/source hashes used for the decision;
-- the approver identity or declared authority; and
-- optional evidence paths and notes.
+A model can fail as a realtime hero asset and still pass as a fixed-view animation
+source. Perfect arbitrary-angle identity, final facial topology, production-ready
+blendshapes, and final realtime PBR geometry are not prerequisites for the primary
+2D lane.
 
-Approval files are never edited or deleted. When a source, manifest version,
-candidate selection, or dependent artifact changes, the pipeline writes a separate
-invalidation event naming the prior record, dependency, expected hash, observed hash,
-and reason.
+## Face strategy
 
-Active state is derived, never stored by mutating the approval:
+The source may combine minimal 3D controls, texture/material face states, and
+post-render 2D overlays. The prototype acceptance test is recognizable adult Velvet
+Signal identity with readable eyes, blink, gaze, and subtle emotion at 160–280 px.
+ARKit blendshapes, speech visemes, facial mocap, and a cinematic facial rig are not
+required.
 
-```text
-active = no invalidation event targets the record
-         AND recorded manifest/dependency hashes match current hashes
-         AND every required upstream approval is active
-```
+Post-render correction is non-destructive: retain the original render, correction
+layer, final composite, and correction provenance. See `FACE_OVERLAY_WORKFLOW.md`.
 
-A hash mismatch makes a record inactive even before reconciliation writes the
-corresponding event. Reconciliation is responsible for materializing missing
-invalidation events so the audit trail captures the exact cause. A changed version
-requires a new approval record.
+## Fixed camera and runtime outputs
 
-## Manual provider packages
+The initial camera policy is orthographic, transparent, fixed-scale, fixed-anchor,
+consistently lit, without camera motion, cinematic depth of field, or a permanent
+bloom dependency. Exact angle, scale, and elevation remain configurable and
+`pending_art_lock` until visual approval.
 
-Milestone A prepares upload packages for Meshy, Tripo, Rodin, and Trellis. Each
-provider preparer consumes the same semantic named views but emits provider-specific
-slot/order metadata. A package contains only real source files, a canonical package
-manifest, SHA-256 hashes, provider settings, excluded-reference declarations, and
-human upload instructions.
+Profiles target character heights of 120, 160, 200, 240, and 280 px. Source frames
+render at 2x or 4x target height and are downsampled with a controlled filter. The
+production source is never rendered directly at 120 px.
 
-Package creation is deterministic for the same manifest and source bytes. It performs
-no network request and contains no credentials. The words `result`, `output`, and
-`candidate` are reserved for files downloaded from an actual provider run.
+Canonical runtime outputs are transparent PNG sequences, practical sprite atlases,
+and JSON animation manifests. WebP/video previews and GLB are optional; animated WebP
+is never the only canonical source. See `RUNTIME_2D_ASSET_FORMAT.md`.
 
-The base, coat, and communicator primary sets use four explicit structural views.
-Clay, final-appearance, source-sheet, exploded-construction, emissive, and hand-scale
-images retain their diagnostic/reference roles and are not silently promoted into an
-upload set.
+## Approvals and invalidation
 
-## Candidate ingestion and scorecards
+Generic approvals are append-only. Each record binds an exact subject version,
+manifest hash, source/dependency hashes, upstream approval IDs, approver, timestamp,
+and evidence. Approval files are never edited or deleted.
 
-Candidate ingestion requires an existing provider download. It copies the original
-bytes unchanged, computes hashes, and records provider, provider model/version,
-generation mode, parameters, seed when known, timestamps, source package ID/hash,
-license evidence, and original filename. Missing information is recorded as unknown,
-never invented.
+When a source, manifest, selected candidate, or derived artifact changes, a separate
+invalidation event records the affected approval and exact dependency cause. Active
+state is derived from event history, current hashes, and active upstream approvals.
+A changed version needs a new approval record.
 
-Validation has two layers:
+## CLI and Blender boundary
 
-- normal Python validation: manifest and hash integrity, package linkage, declared
-  file types, required metadata, scorecard ranges, proportion/maturity decisions, and
-  dependency/approval state;
-- Blender validation in Milestone B: geometry, transforms, topology, materials, rig,
-  facial controls, animations, and export behavior.
+The generic lane is under `asset`; legacy top-level commands stay unchanged. In
+addition to manifest, approval, provider, ingestion, and scorecard commands,
+`asset render2d` validates animation manifests and supplied frame evidence and writes
+deterministic performance reports.
 
-The scorecard schema captures runtime/cost when known, polygon count, watertight
-status, silhouette, identity, hidden-surface errors, cleanup estimate, proportion
-measurement, maturity, rejection criteria, and evidence. Unknown values remain
-explicitly unknown and do not become zero or pass.
-
-## CLI surface
-
-The generic lane is added under an `asset` command group while the legacy top-level
-commands remain unchanged. Milestone A commands cover:
-
-- manifest validation and named-view inspection;
-- immutable approval creation, invalidation, reconciliation, and status;
-- deterministic provider package preparation;
-- candidate ingestion and candidate validation; and
-- scorecard initialization/validation.
-
-Every mutating command reports the files it created. Approval and candidate commands
-refuse to overwrite an existing immutable record or original file.
-
-## Blender boundary and Milestone B
-
-Blender code will live behind a separate entry point or deferred import. Normal
-`pytest` and ordinary manifest/package commands must not import `bpy`.
-
-After the real Work package passes validation and the hash-bound
-`AI3D_INPUT_APPROVED` gate is active, Milestone B may perform multiview validation,
-the real provider bakeoff, candidate selection, Blender reconstruction, topology,
-UVs/materials, rigging, facial controls, three animation stress tests, and validated
-GLB export. Every derived artifact participates in the same dependency and
-invalidation graph.
+Normal pytest and ordinary CLI commands never import `bpy`. Blender automation is a
+separate Milestone B boundary after the real-input gate. The source scene needs a
+coherent body, readable hair/clothing, a basic humanoid rig, coat/hair secondary
+controls, Communicator attachment, and enough facial control for the required
+renders. It does not initially require hidden-surface perfection, arbitrary-camera
+presentation, multiple LODs, complex realtime cloth, speech animation, or user camera
+rotation.
