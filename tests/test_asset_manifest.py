@@ -6,8 +6,13 @@ from pipeline.assets.manifest import load_asset_manifest
 from pipeline.assets.models import (
     AssetBrief,
     AssetManifest,
+    AnimationPlanSpec,
+    FaceProductionSpec,
+    FixedCameraSpec,
     ComponentSpec,
+    Prerendered2DSpec,
     ProportionConstraint,
+    RenderProfileSpec,
 )
 
 
@@ -131,3 +136,92 @@ def test_repository_velvet_template_loads():
     }
     assert loaded.manifest.proportions.target_head_ratio == 3.0
     assert loaded.manifest.proportions.maturity_constraint == "adult"
+
+
+def _prerendered_spec(**overrides):
+    values = {
+        "camera": FixedCameraSpec(
+            status="pending_art_lock",
+            view_label="slight_three_quarter",
+            lighting_profile="velvet_desktop_soft",
+        ),
+        "render_profiles": [
+            RenderProfileSpec(name="desktop_160", target_height_px=160, source_scale=2),
+            RenderProfileSpec(name="desktop_280", target_height_px=280, source_scale=2),
+        ],
+        "face": FaceProductionSpec(
+            methods=["minimal_3d_controls", "post_render_2d_overlays"]
+        ),
+        "animations": [
+            AnimationPlanSpec(
+                name="idle_observing",
+                milestone=1,
+                fps=18,
+                loop=True,
+                duration_range_seconds=(6.0, 15.0),
+                source_action="VEL_IDLE_Observing",
+            )
+        ],
+    }
+    values.update(overrides)
+    return Prerendered2DSpec(**values)
+
+
+def test_prerendered_delivery_requires_render_spec():
+    with pytest.raises(ValueError, match="prerendered_2d spec"):
+        _manifest(delivery_mode="prerendered_2d")
+
+
+def test_generic_manifest_supports_prerendered_and_optional_glb():
+    manifest = _manifest(
+        delivery_mode="prerendered_2d",
+        source_mode="blender_3d_animation",
+        secondary_outputs=["glb_prototype"],
+        prerendered_2d=_prerendered_spec(),
+    )
+
+    assert manifest.delivery_mode == "prerendered_2d"
+    assert manifest.source_mode == "blender_3d_animation"
+    assert manifest.secondary_outputs == ["glb_prototype"]
+    assert manifest.prerendered_2d.camera.projection == "orthographic"
+    assert manifest.prerendered_2d.camera.transparent_background is True
+
+
+def test_render_profiles_reject_duplicate_target_heights():
+    with pytest.raises(ValueError, match="target heights must be unique"):
+        _prerendered_spec(
+            render_profiles=[
+                RenderProfileSpec(name="one", target_height_px=160, source_scale=2),
+                RenderProfileSpec(name="two", target_height_px=160, source_scale=4),
+            ]
+        )
+
+
+def test_pending_art_lock_does_not_require_numeric_ratio():
+    constraint = ProportionConstraint(
+        status="pending_art_lock",
+        provenance_label="B — 3.0 heads",
+        target_head_ratio=None,
+        allowed_range=None,
+        measurement_method="total_height_divided_by_crown_to_chin",
+        maturity_constraint="adult",
+        approved_reference=None,
+        discrepancy="3.0 was a possible readability idea, not final art lock",
+    )
+
+    assert constraint.status == "pending_art_lock"
+    assert constraint.target_head_ratio is None
+    assert constraint.allowed_range is None
+
+
+def test_approved_art_lock_requires_numeric_target_and_reference():
+    with pytest.raises(ValueError, match="approved proportion"):
+        ProportionConstraint(
+            status="approved",
+            provenance_label="locked",
+            target_head_ratio=None,
+            allowed_range=None,
+            measurement_method="total_height_divided_by_crown_to_chin",
+            maturity_constraint="adult",
+            approved_reference=None,
+        )

@@ -128,6 +128,25 @@ def test_proportion_assessment_flags_out_of_range_adult_for_review():
     assert "outside approved range" in result.flags[0]
 
 
+def test_pending_art_lock_records_measurement_without_enforcing_three_heads():
+    constraint = ProportionConstraint(
+        status="pending_art_lock",
+        provenance_label="B — 3.0 heads",
+        target_head_ratio=None,
+        allowed_range=None,
+        measurement_method="total_height_divided_by_crown_to_chin",
+        maturity_constraint="adult",
+        approved_reference=None,
+    )
+
+    result = assess_proportions(5.4, "adult", constraint)
+
+    assert result.status == "review_required"
+    assert result.numeric_in_range is None
+    assert any("pending art lock" in flag for flag in result.flags)
+    assert not any("outside approved range" in flag for flag in result.flags)
+
+
 def test_proportion_assessment_rejects_juvenile_identity():
     result = assess_proportions(3.02, "juvenile", _constraint())
     assert result.status == "fail"
@@ -153,6 +172,20 @@ def test_unknown_reference_set_measurement_requires_review():
 def test_scorecard_rejects_scores_outside_ten_point_range():
     with pytest.raises(ValueError):
         _scorecard(identity_score=10.1)
+
+
+def test_candidate_can_pass_fixed_view_disposition_without_realtime_acceptance():
+    scorecard = _scorecard(
+        dispositions=[
+            "accept_as_animation_source",
+            "accept_as_fixed_view_render_source",
+        ],
+        fixed_camera_render_quality_score=8.5,
+        poseability_score=8.0,
+    )
+
+    assert "accept_as_animation_source" in scorecard.dispositions
+    assert "accept_as_realtime_3d_candidate" not in scorecard.dispositions
 
 
 def test_candidate_integrity_can_pass_while_blender_checks_remain_pending(tmp_path):

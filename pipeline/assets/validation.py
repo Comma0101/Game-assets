@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from pipeline.assets.candidates import CandidateRecord
 from pipeline.assets.hashing import canonical_json_bytes, sha256_file
@@ -14,6 +14,15 @@ from pipeline.assets.manifest import LoadedAssetManifest
 from pipeline.assets.models import AssetManifest, ProportionConstraint
 
 ValidationStatus = Literal["pass", "review_required", "fail"]
+CandidateDisposition = Literal[
+    "accept_as_animation_source",
+    "accept_as_fixed_view_render_source",
+    "accept_as_body_volume_reference",
+    "accept_as_hair_mass_reference",
+    "accept_as_material_reference",
+    "accept_as_realtime_3d_candidate",
+    "reject",
+]
 
 
 class ProportionEvidence(BaseModel):
@@ -48,9 +57,25 @@ class CandidateScorecard(BaseModel):
     watertight_status: Literal["pass", "fail", "unknown"] = "unknown"
     hidden_surface_errors: int | None = Field(default=None, ge=0)
     cleanup_estimate_hours: float | None = Field(default=None, ge=0)
+    body_volume_score: float | None = Field(default=None, ge=0, le=10)
+    clothing_mass_score: float | None = Field(default=None, ge=0, le=10)
+    hair_mass_score: float | None = Field(default=None, ge=0, le=10)
+    poseability_score: float | None = Field(default=None, ge=0, le=10)
+    fixed_camera_render_quality_score: float | None = Field(
+        default=None, ge=0, le=10
+    )
+    dispositions: list[CandidateDisposition] = Field(default_factory=list)
     rejection_criteria: dict[str, bool | None] = Field(default_factory=dict)
     evidence: list[str] = Field(default_factory=list)
     blender_checks_status: Literal["pending_milestone_b"] = "pending_milestone_b"
+
+    @model_validator(mode="after")
+    def _valid_dispositions(self) -> "CandidateScorecard":
+        if len(self.dispositions) != len(set(self.dispositions)):
+            raise ValueError("candidate dispositions must be unique")
+        if "reject" in self.dispositions and len(self.dispositions) > 1:
+            raise ValueError("reject disposition cannot be combined with acceptance")
+        return self
 
 
 class ValidationIssue(BaseModel):
@@ -92,10 +117,14 @@ def assess_proportions(
     numeric_in_range = None
     status: ValidationStatus = "pass"
 
-    if measured_head_ratio is None:
+    if constraint.status == "pending_art_lock":
+        flags.append("numeric head ratio is pending art lock and is not enforced")
+        status = "review_required"
+    elif measured_head_ratio is None:
         flags.append("head ratio measurement is unknown")
         status = "review_required"
     else:
+        assert constraint.allowed_range is not None
         lower, upper = constraint.allowed_range
         numeric_in_range = lower <= measured_head_ratio <= upper
         if not numeric_in_range:
