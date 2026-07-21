@@ -312,3 +312,47 @@ def test_asset_package_prepares_manual_inputs_only(tmp_path):
     package_manifest = Path(result.output.strip())
     assert package_manifest.name == "package.json"
     assert '"contains_provider_output":false' in package_manifest.read_text()
+
+
+def test_asset_candidate_ingest_scorecard_and_validation_cli(tmp_path):
+    manifest, _ = _write_materialized_manifest(tmp_path)
+    package = tmp_path / "package.json"
+    package.write_text(
+        """{"asset_id":"hero","asset_version":"1.0.0","component_id":"base","component_version":"1.0.0","contains_provider_output":false,"mode":"manual_upload","package_id":"package-test","provider":"meshy","schema_version":1}\n"""
+    )
+    download = tmp_path / "provider.glb"
+    download.write_bytes(b"glTF-real-provider-download")
+
+    ingested = runner.invoke(
+        app,
+        [
+            "asset", "ingest-candidate", str(download),
+            "--provider", "meshy",
+            "--package", str(package),
+            "--output", str(tmp_path / "candidates"),
+        ],
+    )
+    assert ingested.exit_code == 0, ingested.output
+    candidate_json = Path(ingested.output.strip())
+
+    initialized = runner.invoke(
+        app,
+        [
+            "asset", "init-scorecard", str(candidate_json),
+            "--manifest", str(manifest),
+        ],
+    )
+    assert initialized.exit_code == 0, initialized.output
+    scorecard_json = Path(initialized.output.strip())
+
+    validated = runner.invoke(
+        app,
+        [
+            "asset", "validate-candidate", str(candidate_json),
+            "--scorecard", str(scorecard_json),
+            "--manifest", str(manifest),
+        ],
+    )
+    assert validated.exit_code == 0, validated.output
+    assert "review_required" in validated.output
+    assert "blender_validation_pending" in validated.output

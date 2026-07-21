@@ -27,8 +27,8 @@ assets/velvet-signal/
   packages/<provider>/<package-id>/  # deterministic manual-upload inputs
   candidates/<provider>/<id>/
     original/                        # unchanged downloaded provider files
-    candidate.yaml                   # hashes, parameters, provenance
-    scorecard.yaml                   # validation and human scores
+    candidate.json                   # hashes, parameters, provenance
+    scorecard.json                   # validation and human scores
   work/                              # approved derived work only
   exports/                           # validated release artifacts only
 ```

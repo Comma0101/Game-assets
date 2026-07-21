@@ -1,10 +1,16 @@
 from datetime import datetime, timezone
+import json
 from pathlib import Path
 
 import typer
 
 from pipeline.artbible import load_art_bible
 from pipeline.assets.manifest import load_asset_manifest
+from pipeline.assets.candidates import (
+    CandidateIngestRequest,
+    ingest_candidate,
+    load_candidate_record,
+)
 from pipeline.assets.approvals import (
     InvalidationCause,
     build_approval_record,
@@ -19,6 +25,12 @@ from pipeline.assets.approvals import (
     write_invalidation_event,
 )
 from pipeline.assets.views import authoritative_views
+from pipeline.assets.validation import (
+    initialize_scorecard,
+    load_scorecard,
+    validate_candidate,
+    write_scorecard,
+)
 from pipeline.config import load_config
 from pipeline.pipeline import convert_batch, generate_batch
 from pipeline.providers.base import PackageRequest
@@ -311,6 +323,76 @@ def package_asset_component(
         )
     )
     typer.echo(str(result.manifest_path))
+
+
+@asset_app.command("ingest-candidate")
+def ingest_asset_candidate(
+    file: Path,
+    provider: str = typer.Option(..., "--provider"),
+    package: Path = typer.Option(..., "--package"),
+    output: Path = typer.Option(..., "--output"),
+    provider_model_version: str | None = typer.Option(
+        None, "--model-version"
+    ),
+    generation_mode: str | None = typer.Option(None, "--generation-mode"),
+    parameters_json: str = typer.Option("{}", "--parameters-json"),
+    seed: int | None = typer.Option(None, "--seed"),
+    license_status: str = typer.Option("unknown", "--license-status"),
+    license_evidence: str | None = typer.Option(None, "--license-evidence"),
+) -> None:
+    try:
+        parameters = json.loads(parameters_json)
+    except json.JSONDecodeError as exc:
+        raise typer.BadParameter("--parameters-json must contain valid JSON") from exc
+    if not isinstance(parameters, dict):
+        raise typer.BadParameter("--parameters-json must contain a JSON object")
+    result = ingest_candidate(
+        CandidateIngestRequest(
+            source_file=file,
+            provider=provider,
+            package_manifest=package,
+            output_root=output,
+            provider_model_version=provider_model_version,
+            generation_mode=generation_mode,
+            parameters=parameters,
+            seed=seed,
+            license_status=license_status,
+            license_evidence=license_evidence,
+        )
+    )
+    typer.echo(str(result.record_path))
+
+
+@asset_app.command("init-scorecard")
+def init_candidate_scorecard(
+    candidate: Path,
+    manifest: Path = _MANIFEST_OPT,
+) -> None:
+    record = load_candidate_record(candidate)
+    loaded = load_asset_manifest(manifest)
+    scorecard = initialize_scorecard(record, loaded.manifest.proportions)
+    path = Path(candidate).resolve().parent / "scorecard.json"
+    typer.echo(str(write_scorecard(scorecard, path)))
+
+
+@asset_app.command("validate-candidate")
+def validate_asset_candidate(
+    candidate: Path,
+    scorecard: Path = typer.Option(..., "--scorecard"),
+    manifest: Path = _MANIFEST_OPT,
+) -> None:
+    record = load_candidate_record(candidate)
+    loaded = load_asset_manifest(manifest)
+    report = validate_candidate(
+        record,
+        Path(candidate).resolve().parent,
+        load_scorecard(scorecard),
+        loaded.manifest.proportions,
+        manifest=loaded.manifest,
+    )
+    typer.echo(report.status)
+    for issue in report.issues:
+        typer.echo(f"{issue.severity}\t{issue.code}\t{issue.message}")
 
 
 if __name__ == "__main__":

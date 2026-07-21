@@ -189,6 +189,26 @@ class AssetManifest(BaseModel):
                     raise ValueError(
                         f"component {component_id!r} cannot depend on itself"
                     )
+
+        visiting: set[str] = set()
+        visited: set[str] = set()
+
+        def visit(component_id: str) -> None:
+            if component_id in visiting:
+                raise ValueError(
+                    f"component dependency cycle includes {component_id!r}"
+                )
+            if component_id in visited:
+                return
+            visiting.add(component_id)
+            for dependency in self.components[component_id].dependencies:
+                visit(dependency)
+            visiting.remove(component_id)
+            visited.add(component_id)
+
+        for component_id in self.components:
+            visit(component_id)
+
         reference_names = [reference.name for reference in self.references]
         if len(reference_names) != len(set(reference_names)):
             raise ValueError("top-level reference names must be unique")

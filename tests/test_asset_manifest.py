@@ -67,6 +67,16 @@ def test_manifest_rejects_unknown_component_dependency():
         )
 
 
+def test_manifest_rejects_component_dependency_cycle():
+    with pytest.raises(ValueError, match="dependency cycle"):
+        _manifest(
+            components={
+                "base": ComponentSpec(version="1.0.0", dependencies=["coat"]),
+                "coat": ComponentSpec(version="1.0.0", dependencies=["base"]),
+            }
+        )
+
+
 def test_load_asset_manifest_records_manifest_root(tmp_path):
     path = tmp_path / "assets" / "hero" / "asset.yaml"
     path.parent.mkdir(parents=True)
