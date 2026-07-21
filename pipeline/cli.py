@@ -51,7 +51,7 @@ from pipeline.render2d.reporting import (
 from pipeline.registry import get_provider_preparer
 from pipeline.species import mark_approved
 
-app = typer.Typer(help="3D asset pipeline")
+app = typer.Typer(help="Generic art-to-asset pipeline")
 asset_app = typer.Typer(help="Manifest-driven generic asset operations")
 render2d_app = typer.Typer(help="Prerendered 2D validation and reporting")
 app.add_typer(asset_app, name="asset")

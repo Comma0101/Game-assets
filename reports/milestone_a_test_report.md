@@ -14,10 +14,10 @@ PYTHONHASHSEED=0 uv run pytest -q
 ```
 
 ```text
-........................................................................ [ 45%]
-........................................................................ [ 90%]
-...............                                                          [100%]
-159 passed in 0.33s
+........................................................................ [ 44%]
+........................................................................ [ 89%]
+.................                                                        [100%]
+161 passed in 0.35s
 ```
 
 Exit status: `0`. The original 23 tests remain present. Added coverage includes
@@ -43,6 +43,8 @@ and the Blender import boundary.
 Top-level help still shows `generate`, `approve`, and `convert`, plus the additive
 `asset` group. Generic help includes manifest/views, approval/invalidation,
 provider-package, candidate/scorecard, reference validation, and `render2d` commands.
+`approve-inputs` creates the hash-bound asset-wide Milestone B gate; it does not alter
+component approval behavior.
 
 `asset render2d --help` exposes `validate-manifest`, `validate-frames`, and
 `performance-report`. These validate supplied evidence and never import Blender or
@@ -64,6 +66,8 @@ The suite verifies that:
 - named views and exact source hashes are authoritative;
 - approval and invalidation records are immutable and content-verified;
 - current hashes and upstream state derive approval validity;
+- the asset-wide input gate binds all component/reference bytes and reconciles a
+  changed input into a separate cause-specific invalidation event;
 - provider packages are deterministic, provider-specific, offline, and contain no
   claimed provider output;
 - candidate ingestion preserves actual original bytes and unknown metadata;

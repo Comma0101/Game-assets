@@ -88,3 +88,7 @@ uv run python -m pipeline.cli asset render2d performance-report metrics.json \
 
 These commands validate supplied contracts or evidence. They do not render, repair,
 or invent image files.
+
+They also do not grant the Blender gate. That requires a separate, human-authorized
+`asset approve-inputs` record created only after the real source validation evidence
+exists.

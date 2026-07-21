@@ -45,6 +45,12 @@ uv run python -m pipeline.cli asset views base \
   --manifest assets/velvet-signal/asset.yaml
 
 # After a real production export is validated, prepare an offline upload package
+uv run python -m pipeline.cli asset approve-inputs \
+  --approved-by human:operator \
+  --manifest /path/to/validated/asset.yaml \
+  --source-root /path/to/validated/input \
+  --evidence external://input-validation-report.json
+
 uv run python -m pipeline.cli asset package base \
   --provider meshy \
   --manifest /path/to/validated/asset.yaml \

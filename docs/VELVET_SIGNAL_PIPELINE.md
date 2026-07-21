@@ -201,6 +201,12 @@ addition to manifest, approval, provider, ingestion, and scorecard commands,
 `asset render2d` validates animation manifests and supplied frame evidence and writes
 deterministic performance reports.
 
+After validating the real materialized source set, create the asset-wide gate with
+`asset approve-inputs`. The resulting immutable record uses the manifest's declared
+gate kind (`AI3D_INPUT_APPROVED` for Velvet), the asset version, every input/reference
+hash, approver, and evidence. Existing `approval-status`, `reconcile`, and `invalidate`
+commands work for both asset-wide and component records.
+
 Normal pytest and ordinary CLI commands never import `bpy`. Blender automation is a
 separate Milestone B boundary after the real-input gate. The source scene needs a
 coherent body, readable hair/clothing, a basic humanoid rig, coat/hair secondary
