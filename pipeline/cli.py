@@ -1,9 +1,23 @@
+from datetime import datetime, timezone
 from pathlib import Path
 
 import typer
 
 from pipeline.artbible import load_art_bible
 from pipeline.assets.manifest import load_asset_manifest
+from pipeline.assets.approvals import (
+    InvalidationCause,
+    build_approval_record,
+    build_invalidation_event,
+    component_dependency_hashes,
+    derive_approval_state,
+    load_approval_record,
+    load_invalidation_events,
+    manifest_sha256,
+    reconcile_approval,
+    write_approval_record,
+    write_invalidation_event,
+)
 from pipeline.assets.views import authoritative_views
 from pipeline.config import load_config
 from pipeline.pipeline import convert_batch, generate_batch
@@ -61,6 +75,216 @@ def list_asset_views(component: str, manifest: Path = _MANIFEST_OPT) -> None:
         ) from exc
     for view in authoritative_views(spec):
         typer.echo(f"{view.name}\t{view.role}\t{view.source.as_posix()}")
+
+
+def _approval_dirs(manifest_root: Path) -> tuple[Path, Path]:
+    root = manifest_root / "approvals"
+    return root / "records", root / "invalidations"
+
+
+@asset_app.command("approve")
+def approve_asset_component(
+    component: str,
+    kind: str = typer.Option(..., "--kind"),
+    approved_by: str = typer.Option(..., "--approved-by"),
+    manifest: Path = _MANIFEST_OPT,
+    source_root: Path = typer.Option(..., "--source-root"),
+    upstream_approval: list[Path] = typer.Option([], "--upstream-approval"),
+) -> None:
+    loaded = load_asset_manifest(manifest)
+    if loaded.manifest.source_state not in {"validated", "approved"}:
+        raise typer.BadParameter(
+            "asset source_state must be validated or approved before approval"
+        )
+    try:
+        spec = loaded.manifest.components[component]
+    except KeyError as exc:
+        raise typer.BadParameter(f"unknown component {component!r}") from exc
+    upstream_records = [load_approval_record(path) for path in upstream_approval]
+    by_component = {record.component_id: record for record in upstream_records}
+    required_components = set(spec.dependencies)
+    supplied_components = set(by_component) - {None}
+    if supplied_components != required_components:
+        missing = ", ".join(sorted(required_components - supplied_components))
+        extra = ", ".join(sorted(supplied_components - required_components))
+        details = []
+        if missing:
+            details.append(f"requires active approvals for dependencies: {missing}")
+        if extra:
+            details.append(f"unexpected dependency approvals: {extra}")
+        raise typer.BadParameter("; ".join(details))
+
+    records_dir, events_dir = _approval_dirs(loaded.root)
+    events = load_invalidation_events(events_dir)
+    cache = {}
+    for dependency, upstream in by_component.items():
+        assert dependency is not None
+        expected_version = loaded.manifest.components[dependency].version
+        if upstream.subject_version != expected_version:
+            raise typer.BadParameter(
+                f"approval for {dependency!r} targets version "
+                f"{upstream.subject_version!r}, expected {expected_version!r}"
+            )
+        state = _derive_current_state(
+            upstream,
+            loaded=loaded,
+            source_root=source_root,
+            records_dir=records_dir,
+            events=events,
+            cache=cache,
+            visiting=set(),
+        )
+        if not state.active:
+            raise typer.BadParameter(
+                f"dependency approval {upstream.record_id!r} is inactive"
+            )
+
+    upstream_ids = [record.record_id for record in upstream_records]
+    record = build_approval_record(
+        asset_id=loaded.manifest.asset_id,
+        component_id=component,
+        subject_version=spec.version,
+        kind=kind,
+        manifest_sha256=manifest_sha256(loaded),
+        dependency_hashes=component_dependency_hashes(
+            loaded, component, source_root
+        ),
+        upstream_approval_ids=upstream_ids,
+        approved_by=approved_by,
+        evidence=[],
+    )
+    typer.echo(str(write_approval_record(record, records_dir)))
+
+
+def _derive_current_state(
+    record,
+    *,
+    loaded,
+    source_root: Path,
+    records_dir: Path,
+    events,
+    cache: dict,
+    visiting: set[str],
+):
+    if record.record_id in cache:
+        return cache[record.record_id]
+    if record.record_id in visiting:
+        raise typer.BadParameter("approval dependency cycle detected")
+    if record.component_id is None:
+        raise typer.BadParameter("manifest-level approval status is not implemented")
+
+    visiting.add(record.record_id)
+    upstream_states = {}
+    for approval_id in record.upstream_approval_ids:
+        upstream_path = records_dir / f"{approval_id}.json"
+        if upstream_path.exists():
+            upstream_record = load_approval_record(upstream_path)
+            upstream_states[approval_id] = _derive_current_state(
+                upstream_record,
+                loaded=loaded,
+                source_root=source_root,
+                records_dir=records_dir,
+                events=events,
+                cache=cache,
+                visiting=visiting,
+            )
+    state = derive_approval_state(
+        record,
+        events=events,
+        current_manifest_hash=manifest_sha256(loaded),
+        current_dependency_hashes=component_dependency_hashes(
+            loaded, record.component_id, source_root, allow_missing=True
+        ),
+        upstream_states=upstream_states,
+    )
+    visiting.remove(record.record_id)
+    cache[record.record_id] = state
+    return state
+
+
+def _state_for_record(
+    record_path: Path,
+    manifest: Path,
+    source_root: Path,
+):
+    record = load_approval_record(record_path)
+    loaded = load_asset_manifest(manifest)
+    if record.component_id is None:
+        raise typer.BadParameter("manifest-level approval status is not implemented")
+    current_hashes = component_dependency_hashes(
+        loaded, record.component_id, source_root, allow_missing=True
+    )
+    records_dir, events_dir = _approval_dirs(loaded.root)
+    events = load_invalidation_events(events_dir)
+    cache = {}
+    state = _derive_current_state(
+        record,
+        loaded=loaded,
+        source_root=source_root,
+        records_dir=records_dir,
+        events=events,
+        cache=cache,
+        visiting=set(),
+    )
+    upstream_states = {
+        approval_id: cache[approval_id]
+        for approval_id in record.upstream_approval_ids
+        if approval_id in cache
+    }
+    return record, loaded, current_hashes, events_dir, upstream_states, state
+
+
+@asset_app.command("approval-status")
+def asset_approval_status(
+    record: Path,
+    manifest: Path = _MANIFEST_OPT,
+    source_root: Path = typer.Option(..., "--source-root"),
+) -> None:
+    _, _, _, _, _, state = _state_for_record(record, manifest, source_root)
+    typer.echo("active" if state.active else "inactive")
+    for cause in state.causes:
+        typer.echo(f"{cause.dependency}\t{cause.reason}")
+
+
+@asset_app.command("invalidate")
+def invalidate_asset_approval(
+    record: Path,
+    reason: str = typer.Option(..., "--reason"),
+    invalidated_by: str = typer.Option(..., "--invalidated-by"),
+) -> None:
+    approval = load_approval_record(record)
+    event = build_invalidation_event(
+        approval_id=approval.record_id,
+        invalidated_by=invalidated_by,
+        causes=[InvalidationCause(dependency="manual", reason=reason)],
+    )
+    events_dir = Path(record).resolve().parent.parent / "invalidations"
+    typer.echo(str(write_invalidation_event(event, events_dir)))
+
+
+@asset_app.command("reconcile")
+def reconcile_asset_approval(
+    record: Path,
+    manifest: Path = _MANIFEST_OPT,
+    source_root: Path = typer.Option(..., "--source-root"),
+    invalidated_by: str = typer.Option(..., "--invalidated-by"),
+) -> None:
+    approval, loaded, current_hashes, events_dir, upstream_states, _ = _state_for_record(
+        record, manifest, source_root
+    )
+    event = reconcile_approval(
+        approval,
+        events_dir=events_dir,
+        current_manifest_hash=manifest_sha256(loaded),
+        current_dependency_hashes=current_hashes,
+        upstream_states=upstream_states,
+        invalidated_by=invalidated_by,
+        created_at=datetime.now(timezone.utc),
+    )
+    if event is None:
+        typer.echo("active")
+    else:
+        typer.echo(str(events_dir / f"{event.event_id}.json"))
 
 
 if __name__ == "__main__":
