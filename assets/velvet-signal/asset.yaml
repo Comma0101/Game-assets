@@ -1,0 +1,53 @@
+schema_version: 1
+asset_id: velvet-signal
+display_name: Velvet Signal Companion
+version: 1.0.0
+source_state: awaiting_real_gpt_work_export
+milestone_b_gate: AI3D_INPUT_APPROVED
+
+brief:
+  identity: mature adult Velvet Signal operative with the approved narrow-eyed identity and silhouette
+  intended_use: rigged real-time companion character with a separate coat, hair, accessories, and Signal Communicator
+  production_constraints:
+    - Preserve the approved mature adult silhouette and facial identity.
+    - Keep base, coat, and Signal Communicator as separate reconstruction objects.
+    - Treat named views as authoritative and source sheets as reference-only.
+    - Never auto-compress the body to resolve the disputed 3.0-head label.
+  rejection_criteria:
+    - juvenile or cute identity drift
+    - coat fused into the torso or hands
+    - invented shorts, skirt, exposed-thigh gaps, or thigh-high separation
+    - mirrored asymmetric coat drape
+    - communicator changed into a phone or tablet
+    - invented straps, cables, controls, or floating UI
+
+proportions:
+  provenance_label: "B — 3.0 heads"
+  target_head_ratio: 3.0
+  allowed_range: [2.95, 3.10]
+  measurement_method: total_height_divided_by_crown_to_chin
+  maturity_constraint: adult
+  approved_reference: external://VelvetSignal_AI3D_Input/00_SourceSheets/approved_proportion_comparison.png
+  discrepancy: >-
+    The approved painted silhouette visually reads taller than a literal
+    three-skull-height mannequin. Numeric and adult-silhouette evidence must be
+    validated separately, with conflicts sent to human review.
+  conflict_result: review_required
+  auto_rescale_on_conflict: false
+
+components:
+  base:
+    version: 1.0.0
+    dependencies: []
+  hair:
+    version: 1.0.0
+    dependencies: [base]
+  coat:
+    version: 1.0.0
+    dependencies: [base]
+  communicator:
+    version: 1.0.0
+    dependencies: [base]
+  accessories:
+    version: 1.0.0
+    dependencies: [coat, communicator]
