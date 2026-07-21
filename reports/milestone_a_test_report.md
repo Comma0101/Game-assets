@@ -14,12 +14,12 @@ PYTHONHASHSEED=0 uv run pytest -q
 ```
 
 ```text
-........................................................................ [ 75%]
-.......................                                                  [100%]
-95 passed in 0.25s
+........................................................................ [ 62%]
+...........................................                              [100%]
+115 passed in 0.28s
 ```
 
-Exit status: `0`. The original 23-test suite remains present; 72 tests cover the
+Exit status: `0`. The original 23-test suite remains present; 92 tests cover the
 generic manifest, named views, immutable approvals/invalidation, provider packages,
 candidate ingestion, validation/scorecards, CLI, and Blender import boundary.
 
@@ -46,7 +46,8 @@ commands `generate`, `approve`, and `convert`, plus the new `asset` group.
 - `package`;
 - `ingest-candidate`;
 - `init-scorecard`; and
-- `validate-candidate`.
+- `validate-candidate`; and
+- `validate-references`.
 
 ## Git LFS policy verification
 
@@ -77,13 +78,19 @@ The suite verifies that:
 - approvals and invalidations are append-only files;
 - source, manifest, component-version, and upstream approval changes affect derived
   approval state;
+- declared hashes are enforced for every named-view role, and top-level reference
+  bytes participate in approval validity;
 - changed or deleted sources create cause-specific invalidation evidence;
+- approval/invalidation IDs are path-safe and verified against canonical record
+  content when written or loaded;
 - Meshy, Tripo, Rodin, and Trellis packages are offline, deterministic, hash-verified,
   and state that they contain no provider output;
 - candidate ingestion requires a real existing file, preserves its original bytes,
   and records unknown metadata rather than inventing it;
 - an out-of-range adult proportion is flagged for review, a juvenile assessment
   fails, and an unknown reference/candidate measurement remains unresolved;
+- reference-set validation records the exact source hashes associated with its
+  proportion and maturity evidence;
 - a GLB-like header is not accepted as proof of geometry, topology, rig, animation,
   material, or runtime export quality; and
 - importing every normal `pipeline` module does not import `bpy`.

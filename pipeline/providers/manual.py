@@ -100,11 +100,14 @@ class ManualProviderPreparer(ProviderPackagePreparer):
         package_id = f"package-{canonical_sha256(basis)[:24]}"
         package = {"package_id": package_id, **basis}
         package_bytes = canonical_json_bytes(package) + b"\n"
+        instructions_bytes = self._instructions(package).encode("utf-8")
         provider_dir = Path(request.output_root).resolve() / self.name
         final_dir = provider_dir / package_id
 
         if final_dir.exists():
-            self._verify_existing(final_dir, package_bytes, inputs)
+            self._verify_existing(
+                final_dir, package_bytes, instructions_bytes, inputs
+            )
             return PackageResult(
                 package_id=package_id,
                 package_dir=final_dir,
@@ -117,9 +120,7 @@ class ManualProviderPreparer(ProviderPackagePreparer):
             for source, packaged_filename in source_paths:
                 shutil.copyfile(source, temp_dir / packaged_filename)
             (temp_dir / "package.json").write_bytes(package_bytes)
-            (temp_dir / "UPLOAD_INSTRUCTIONS.md").write_text(
-                self._instructions(package)
-            )
+            (temp_dir / "UPLOAD_INSTRUCTIONS.md").write_bytes(instructions_bytes)
             temp_dir.replace(final_dir)
         finally:
             if temp_dir.exists():
@@ -132,12 +133,32 @@ class ManualProviderPreparer(ProviderPackagePreparer):
         )
 
     def _verify_existing(
-        self, directory: Path, package_bytes: bytes, inputs: list[dict]
+        self,
+        directory: Path,
+        package_bytes: bytes,
+        instructions_bytes: bytes,
+        inputs: list[dict],
     ) -> None:
+        expected_names = {
+            "package.json",
+            "UPLOAD_INSTRUCTIONS.md",
+            *(item["packaged_filename"] for item in inputs),
+        }
+        actual_names = {path.name for path in directory.iterdir()}
+        if actual_names != expected_names:
+            raise FileExistsError(
+                f"existing package directory has missing or unexpected files: {directory}"
+            )
         manifest_path = directory / "package.json"
         if not manifest_path.exists() or manifest_path.read_bytes() != package_bytes:
             raise FileExistsError(
                 f"existing package directory conflicts with expected manifest: {directory}"
+            )
+        instructions_path = directory / "UPLOAD_INSTRUCTIONS.md"
+        if instructions_path.read_bytes() != instructions_bytes:
+            raise FileExistsError(
+                f"existing package instructions conflict with expected content: "
+                f"{instructions_path}"
             )
         for item in inputs:
             packaged = directory / item["packaged_filename"]

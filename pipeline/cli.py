@@ -26,9 +26,12 @@ from pipeline.assets.approvals import (
 )
 from pipeline.assets.views import authoritative_views
 from pipeline.assets.validation import (
+    ProportionEvidence,
     initialize_scorecard,
     load_scorecard,
     validate_candidate,
+    validate_reference_set,
+    write_reference_set_report,
     write_scorecard,
 )
 from pipeline.config import load_config
@@ -283,9 +286,14 @@ def reconcile_asset_approval(
     source_root: Path = typer.Option(..., "--source-root"),
     invalidated_by: str = typer.Option(..., "--invalidated-by"),
 ) -> None:
-    approval, loaded, current_hashes, events_dir, upstream_states, _ = _state_for_record(
-        record, manifest, source_root
-    )
+    (
+        approval,
+        loaded,
+        current_hashes,
+        events_dir,
+        upstream_states,
+        derived_state,
+    ) = _state_for_record(record, manifest, source_root)
     event = reconcile_approval(
         approval,
         events_dir=events_dir,
@@ -296,7 +304,9 @@ def reconcile_asset_approval(
         created_at=datetime.now(timezone.utc),
     )
     if event is None:
-        typer.echo("active")
+        typer.echo("active" if derived_state.active else "inactive")
+        for cause in derived_state.causes:
+            typer.echo(f"{cause.dependency}\t{cause.reason}")
     else:
         typer.echo(str(events_dir / f"{event.event_id}.json"))
 
@@ -370,7 +380,11 @@ def init_candidate_scorecard(
 ) -> None:
     record = load_candidate_record(candidate)
     loaded = load_asset_manifest(manifest)
-    scorecard = initialize_scorecard(record, loaded.manifest.proportions)
+    scorecard = initialize_scorecard(
+        record,
+        loaded.manifest.proportions,
+        required_rejection_criteria=loaded.manifest.brief.rejection_criteria,
+    )
     path = Path(candidate).resolve().parent / "scorecard.json"
     typer.echo(str(write_scorecard(scorecard, path)))
 
@@ -393,6 +407,30 @@ def validate_asset_candidate(
     typer.echo(report.status)
     for issue in report.issues:
         typer.echo(f"{issue.severity}\t{issue.code}\t{issue.message}")
+
+
+@asset_app.command("validate-references")
+def validate_asset_references(
+    manifest: Path = _MANIFEST_OPT,
+    source_root: Path = typer.Option(..., "--source-root"),
+    measured_head_ratio: float | None = typer.Option(
+        None, "--measured-head-ratio"
+    ),
+    maturity_assessment: str = typer.Option(..., "--maturity-assessment"),
+    measurement_method: str | None = typer.Option(None, "--measurement-method"),
+    output: Path = typer.Option(..., "--output"),
+) -> None:
+    loaded = load_asset_manifest(manifest)
+    evidence = ProportionEvidence(
+        subject_kind="reference_set",
+        measured_head_ratio=measured_head_ratio,
+        measurement_method=(
+            measurement_method or loaded.manifest.proportions.measurement_method
+        ),
+        maturity_assessment=maturity_assessment,
+    )
+    report = validate_reference_set(loaded, source_root, evidence)
+    typer.echo(str(write_reference_set_report(report, output)))
 
 
 if __name__ == "__main__":

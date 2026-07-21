@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from typer.testing import CliRunner
@@ -53,6 +54,8 @@ version: 1.0.0
 source_state: validated
 brief:
   identity: adult hero
+  rejection_criteria:
+    - juvenile identity
 proportions:
   provenance_label: B
   target_head_ratio: 3.0
@@ -139,6 +142,44 @@ def test_asset_reconcile_writes_invalidation_without_editing_approval(tmp_path):
     assert event_path.exists()
     assert event_path.parent == tmp_path / "approvals" / "invalidations"
     assert record_path.read_bytes() == original
+
+
+def test_asset_reconcile_keeps_manually_invalidated_record_inactive(tmp_path):
+    manifest, source_root = _write_materialized_manifest(tmp_path)
+    approved = runner.invoke(
+        app,
+        [
+            "asset", "approve", "base",
+            "--kind", "AI3D_INPUT_APPROVED",
+            "--approved-by", "human:test",
+            "--manifest", str(manifest),
+            "--source-root", str(source_root),
+        ],
+    )
+    record_path = Path(approved.output.strip())
+    invalidated = runner.invoke(
+        app,
+        [
+            "asset", "invalidate", str(record_path),
+            "--reason", "manual review revoked approval",
+            "--invalidated-by", "human:test",
+        ],
+    )
+    assert invalidated.exit_code == 0, invalidated.output
+
+    reconciled = runner.invoke(
+        app,
+        [
+            "asset", "reconcile", str(record_path),
+            "--manifest", str(manifest),
+            "--source-root", str(source_root),
+            "--invalidated-by", "pipeline:test",
+        ],
+    )
+
+    assert reconciled.exit_code == 0, reconciled.output
+    assert reconciled.output.splitlines()[0] == "inactive"
+    assert "manual review revoked approval" in reconciled.output
 
 
 def test_asset_approve_requires_upstream_component_approvals(tmp_path):
@@ -344,6 +385,9 @@ def test_asset_candidate_ingest_scorecard_and_validation_cli(tmp_path):
     )
     assert initialized.exit_code == 0, initialized.output
     scorecard_json = Path(initialized.output.strip())
+    assert json.loads(scorecard_json.read_text())["rejection_criteria"] == {
+        "juvenile identity": None
+    }
 
     validated = runner.invoke(
         app,
@@ -356,3 +400,25 @@ def test_asset_candidate_ingest_scorecard_and_validation_cli(tmp_path):
     assert validated.exit_code == 0, validated.output
     assert "review_required" in validated.output
     assert "blender_validation_pending" in validated.output
+
+
+def test_asset_validate_references_writes_source_bound_report(tmp_path):
+    manifest, source_root = _write_materialized_manifest(tmp_path)
+    output = tmp_path / "reference-validation.json"
+
+    result = runner.invoke(
+        app,
+        [
+            "asset", "validate-references",
+            "--manifest", str(manifest),
+            "--source-root", str(source_root),
+            "--measured-head-ratio", "3.4",
+            "--maturity-assessment", "adult",
+            "--output", str(output),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    report = json.loads(output.read_text())
+    assert report["status"] == "review_required"
+    assert "view:base:front" in report["source_hashes"]

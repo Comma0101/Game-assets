@@ -1,13 +1,21 @@
+import json
 from datetime import datetime, timezone
 
 import pytest
 
 from pipeline.assets.candidates import CandidateRecord
-from pipeline.assets.models import ProportionConstraint
+from pipeline.assets.models import (
+    AssetBrief,
+    AssetManifest,
+    ComponentSpec,
+    ProportionConstraint,
+)
 from pipeline.assets.validation import (
     CandidateScorecard,
     ProportionEvidence,
     assess_proportions,
+    initialize_scorecard,
+    validate_reference_set,
     validate_candidate,
 )
 
@@ -35,7 +43,20 @@ def _record(tmp_path, **overrides):
     from pipeline.assets.hashing import sha256_file
 
     package = tmp_path / "package.json"
-    package.write_text('{"package_id":"package-test"}\n')
+    package.write_text(
+        json.dumps(
+            {
+                "package_id": "package-test",
+                "provider": "meshy",
+                "asset_id": "velvet-signal",
+                "asset_version": "1.0.0",
+                "component_id": "base",
+                "component_version": "1.0.0",
+            },
+            sort_keys=True,
+        )
+        + "\n"
+    )
     values = {
         "candidate_id": "candidate-test",
         "asset_id": "velvet-signal",
@@ -77,6 +98,21 @@ def _scorecard(candidate_id="candidate-test", **overrides):
     }
     values.update(overrides)
     return CandidateScorecard(**values)
+
+
+def _manifest_with_rejections():
+    return AssetManifest(
+        asset_id="velvet-signal",
+        display_name="Velvet Signal",
+        version="1.0.0",
+        source_state="validated",
+        brief=AssetBrief(
+            identity="adult operative",
+            rejection_criteria=["juvenile identity", "coat fused to hands"],
+        ),
+        proportions=_constraint(),
+        components={"base": ComponentSpec(version="1.0.0")},
+    )
 
 
 def test_proportion_assessment_passes_in_range_adult():
@@ -173,3 +209,155 @@ def test_source_package_identity_mismatch_fails_validation(tmp_path):
 
     assert report.status == "fail"
     assert any(issue.code == "source_package_identity_mismatch" for issue in report.issues)
+
+
+def test_initialized_scorecard_includes_every_manifest_rejection_criterion(tmp_path):
+    record, _ = _record(tmp_path)
+
+    scorecard = initialize_scorecard(
+        record,
+        _constraint(),
+        required_rejection_criteria=_manifest_with_rejections().brief.rejection_criteria,
+    )
+
+    assert scorecard.rejection_criteria == {
+        "juvenile identity": None,
+        "coat fused to hands": None,
+    }
+
+
+def test_validation_flags_manifest_rejection_criteria_omitted_from_scorecard(tmp_path):
+    record, candidate_dir = _record(tmp_path)
+
+    report = validate_candidate(
+        record,
+        candidate_dir,
+        _scorecard(rejection_criteria={}),
+        _constraint(),
+        manifest=_manifest_with_rejections(),
+    )
+
+    unresolved = [
+        issue.message
+        for issue in report.issues
+        if issue.code == "rejection_criterion_unresolved"
+    ]
+    assert unresolved == [
+        "unresolved rejection criterion: coat fused to hands",
+        "unresolved rejection criterion: juvenile identity",
+    ]
+
+
+def test_candidate_validation_rejects_reference_set_evidence(tmp_path):
+    record, candidate_dir = _record(tmp_path)
+    scorecard = _scorecard(
+        proportion=ProportionEvidence(
+            subject_kind="reference_set",
+            measured_head_ratio=3.02,
+            measurement_method="total_height_divided_by_crown_to_chin",
+            maturity_assessment="adult",
+        )
+    )
+
+    report = validate_candidate(record, candidate_dir, scorecard, _constraint())
+
+    assert report.status == "fail"
+    assert any(issue.code == "invalid_proportion_subject" for issue in report.issues)
+
+
+def test_restricted_license_fails_and_provided_license_requires_evidence(tmp_path):
+    restricted, restricted_dir = _record(tmp_path, license_status="restricted")
+    restricted_report = validate_candidate(
+        restricted, restricted_dir, _scorecard(), _constraint()
+    )
+    assert restricted_report.status == "fail"
+    assert any(issue.code == "license_restricted" for issue in restricted_report.issues)
+
+    provided, provided_dir = _record(tmp_path / "provided", license_status="provided")
+    provided_report = validate_candidate(
+        provided, provided_dir, _scorecard(), _constraint()
+    )
+    assert provided_report.status == "review_required"
+    assert any(
+        issue.code == "license_evidence_missing" for issue in provided_report.issues
+    )
+
+
+def test_source_package_missing_identity_field_fails_validation(tmp_path):
+    record, candidate_dir = _record(tmp_path)
+    package = tmp_path / "package.json"
+    data = json.loads(package.read_text())
+    del data["provider"]
+    package.write_text(json.dumps(data, sort_keys=True) + "\n")
+    from pipeline.assets.hashing import sha256_file
+
+    record = record.model_copy(update={"source_package_sha256": sha256_file(package)})
+
+    report = validate_candidate(record, candidate_dir, _scorecard(), _constraint())
+
+    assert report.status == "fail"
+    assert any(issue.code == "source_package_incomplete" for issue in report.issues)
+
+
+def test_reference_set_validation_binds_source_hashes_and_flags_ratio_drift(tmp_path):
+    source = tmp_path / "front.png"
+    source.write_bytes(b"reference-set-v1")
+    manifest = _manifest_with_rejections().model_copy(
+        update={
+            "components": {
+                "base": ComponentSpec(
+                    version="1.0.0",
+                    views=[
+                        __import__(
+                            "pipeline.assets.models", fromlist=["NamedView"]
+                        ).NamedView(
+                            name="front", source="front.png", role="primary"
+                        )
+                    ],
+                )
+            }
+        }
+    )
+    from pipeline.assets.manifest import LoadedAssetManifest
+
+    loaded = LoadedAssetManifest(
+        manifest=manifest, path=tmp_path / "asset.yaml", root=tmp_path
+    )
+    evidence = ProportionEvidence(
+        subject_kind="reference_set",
+        measured_head_ratio=3.4,
+        measurement_method="total_height_divided_by_crown_to_chin",
+        maturity_assessment="adult",
+        evidence=["measurement-overlay.png"],
+    )
+
+    first = validate_reference_set(loaded, tmp_path, evidence)
+    source.write_bytes(b"reference-set-v2")
+    second = validate_reference_set(loaded, tmp_path, evidence)
+
+    assert first.status == "review_required"
+    assert "view:base:front" in first.source_hashes
+    assert first.source_hashes["view:base:front"] != second.source_hashes[
+        "view:base:front"
+    ]
+    assert any(issue.code == "proportion_review_required" for issue in first.issues)
+
+
+def test_reference_set_validation_rejects_juvenile_identity(tmp_path):
+    manifest = _manifest_with_rejections()
+    from pipeline.assets.manifest import LoadedAssetManifest
+
+    loaded = LoadedAssetManifest(
+        manifest=manifest, path=tmp_path / "asset.yaml", root=tmp_path
+    )
+    evidence = ProportionEvidence(
+        subject_kind="reference_set",
+        measured_head_ratio=3.0,
+        measurement_method="total_height_divided_by_crown_to_chin",
+        maturity_assessment="juvenile",
+    )
+
+    report = validate_reference_set(loaded, tmp_path, evidence)
+
+    assert report.status == "fail"
+    assert any(issue.code == "proportion_or_maturity_failed" for issue in report.issues)

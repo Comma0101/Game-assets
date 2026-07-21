@@ -6,6 +6,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from pipeline.assets.candidates import CandidateRecord
 from pipeline.assets.hashing import canonical_json_bytes, sha256_file
+from pipeline.assets.approvals import (
+    asset_dependency_hashes,
+    manifest_sha256,
+)
+from pipeline.assets.manifest import LoadedAssetManifest
 from pipeline.assets.models import AssetManifest, ProportionConstraint
 
 ValidationStatus = Literal["pass", "review_required", "fail"]
@@ -63,6 +68,19 @@ class ValidationReport(BaseModel):
     issues: list[ValidationIssue] = Field(default_factory=list)
 
 
+class ReferenceSetValidationReport(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    schema_version: Literal[1] = 1
+    asset_id: str
+    asset_version: str
+    asset_manifest_sha256: str
+    source_hashes: dict[str, str]
+    proportion: ProportionAssessment
+    status: ValidationStatus
+    issues: list[ValidationIssue] = Field(default_factory=list)
+
+
 def assess_proportions(
     measured_head_ratio: float | None,
     maturity_assessment: Literal["adult", "juvenile", "unknown"],
@@ -111,7 +129,10 @@ def assess_proportions(
 
 
 def initialize_scorecard(
-    record: CandidateRecord, constraint: ProportionConstraint
+    record: CandidateRecord,
+    constraint: ProportionConstraint,
+    *,
+    required_rejection_criteria: list[str] | None = None,
 ) -> CandidateScorecard:
     return CandidateScorecard(
         candidate_id=record.candidate_id,
@@ -121,6 +142,9 @@ def initialize_scorecard(
             measurement_method=constraint.measurement_method,
             maturity_assessment="unknown",
         ),
+        rejection_criteria={
+            criterion: None for criterion in (required_rejection_criteria or [])
+        },
     )
 
 
@@ -134,6 +158,73 @@ def write_scorecard(scorecard: CandidateScorecard, path: Path) -> Path:
 
 def load_scorecard(path: Path) -> CandidateScorecard:
     return CandidateScorecard.model_validate_json(Path(path).read_text())
+
+
+def validate_reference_set(
+    loaded: LoadedAssetManifest,
+    source_root: Path,
+    evidence: ProportionEvidence,
+) -> ReferenceSetValidationReport:
+    issues: list[ValidationIssue] = []
+    source_hashes: dict[str, str] = {}
+    if evidence.subject_kind != "reference_set":
+        _issue(
+            issues,
+            "invalid_proportion_subject",
+            "error",
+            "reference validation evidence must target a reference_set",
+        )
+    try:
+        source_hashes = asset_dependency_hashes(loaded, source_root)
+    except (FileNotFoundError, ValueError) as exc:
+        _issue(issues, "reference_source_invalid", "error", str(exc))
+
+    proportion = assess_proportions(
+        evidence.measured_head_ratio,
+        evidence.maturity_assessment,
+        loaded.manifest.proportions,
+        measurement_method=evidence.measurement_method,
+    )
+    if proportion.status == "fail":
+        _issue(
+            issues,
+            "proportion_or_maturity_failed",
+            "error",
+            "; ".join(proportion.flags),
+        )
+    elif proportion.status == "review_required":
+        _issue(
+            issues,
+            "proportion_review_required",
+            "review",
+            "; ".join(proportion.flags),
+        )
+
+    if any(issue.severity == "error" for issue in issues):
+        status: ValidationStatus = "fail"
+    elif issues:
+        status = "review_required"
+    else:
+        status = "pass"
+    return ReferenceSetValidationReport(
+        asset_id=loaded.manifest.asset_id,
+        asset_version=loaded.manifest.version,
+        asset_manifest_sha256=manifest_sha256(loaded),
+        source_hashes=source_hashes,
+        proportion=proportion,
+        status=status,
+        issues=issues,
+    )
+
+
+def write_reference_set_report(
+    report: ReferenceSetValidationReport, path: Path
+) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("xb") as output:
+        output.write(canonical_json_bytes(report) + b"\n")
+    return path
 
 
 def _issue(
@@ -195,6 +286,15 @@ def validate_candidate(
                 "component_id": record.component_id,
                 "component_version": record.component_version,
             }
+            missing_identity = sorted(set(expected) - set(package))
+            if missing_identity:
+                _issue(
+                    issues,
+                    "source_package_incomplete",
+                    "error",
+                    "source package is missing identity fields: "
+                    + ", ".join(missing_identity),
+                )
             mismatches = [
                 key
                 for key, value in expected.items()
@@ -234,6 +334,14 @@ def validate_candidate(
             "scorecard belongs to a different candidate",
         )
 
+    if scorecard.proportion.subject_kind != "candidate":
+        _issue(
+            issues,
+            "invalid_proportion_subject",
+            "error",
+            "candidate scorecard proportion evidence must target a candidate",
+        )
+
     proportion = assess_proportions(
         scorecard.proportion.measured_head_ratio,
         scorecard.proportion.maturity_assessment,
@@ -254,6 +362,18 @@ def validate_candidate(
             "review",
             "; ".join(proportion.flags),
         )
+
+    if manifest is not None:
+        missing_criteria = sorted(
+            set(manifest.brief.rejection_criteria) - set(scorecard.rejection_criteria)
+        )
+        for criterion in missing_criteria:
+            _issue(
+                issues,
+                "rejection_criterion_unresolved",
+                "review",
+                f"unresolved rejection criterion: {criterion}",
+            )
 
     for criterion, triggered in scorecard.rejection_criteria.items():
         if triggered is True:
@@ -278,7 +398,21 @@ def validate_candidate(
             "review",
             "silhouette and identity scores require real visual evidence",
         )
-    if record.license_status == "unknown":
+    if record.license_status == "restricted":
+        _issue(
+            issues,
+            "license_restricted",
+            "error",
+            "candidate license is restricted for production use",
+        )
+    elif record.license_status == "provided" and not record.license_evidence:
+        _issue(
+            issues,
+            "license_evidence_missing",
+            "review",
+            "provided license status requires an evidence reference",
+        )
+    elif record.license_status == "unknown":
         _issue(
             issues,
             "license_metadata_unknown",

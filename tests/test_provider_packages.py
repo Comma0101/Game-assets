@@ -167,3 +167,28 @@ def test_component_without_primary_views_cannot_make_upload_package(tmp_path):
                 output_root=tmp_path / "packages",
             )
         )
+
+
+@pytest.mark.parametrize("mutation", ["delete_instructions", "edit_instructions", "add_output"])
+def test_existing_package_verification_rejects_any_directory_tampering(
+    tmp_path, mutation
+):
+    loaded, source_root = _package_fixture(tmp_path)
+    request = PackageRequest(
+        manifest=loaded,
+        component_id="base",
+        source_root=source_root,
+        output_root=tmp_path / "packages",
+    )
+    preparer = get_provider_preparer("meshy")
+    result = preparer.prepare(request)
+    instructions = result.package_dir / "UPLOAD_INSTRUCTIONS.md"
+    if mutation == "delete_instructions":
+        instructions.unlink()
+    elif mutation == "edit_instructions":
+        instructions.write_text("tampered")
+    else:
+        (result.package_dir / "provider-output.glb").write_bytes(b"not-an-input")
+
+    with pytest.raises(FileExistsError, match="existing package"):
+        preparer.prepare(request)

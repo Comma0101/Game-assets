@@ -39,9 +39,15 @@ def _safe_source_path(source: Path, root: Path) -> Path:
 def resolve_named_views(
     component: ComponentSpec, source_root: Path
 ) -> list[ResolvedNamedView]:
+    return resolve_view_records(component.views, source_root)
+
+
+def resolve_view_records(
+    views: list[NamedView], source_root: Path
+) -> list[ResolvedNamedView]:
     return [
         ResolvedNamedView(view=view, path=_safe_source_path(view.source, source_root))
-        for view in authoritative_views(component)
+        for view in views
     ]
 
 

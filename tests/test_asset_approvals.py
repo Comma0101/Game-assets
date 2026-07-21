@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timezone
 
 import pytest
@@ -7,6 +8,7 @@ from pipeline.assets.approvals import (
     InvalidationCause,
     build_approval_record,
     build_invalidation_event,
+    component_dependency_hashes,
     derive_approval_state,
     load_approval_record,
     load_invalidation_events,
@@ -15,6 +17,14 @@ from pipeline.assets.approvals import (
     write_invalidation_event,
 )
 from pipeline.assets.hashing import canonical_sha256, sha256_file
+from pipeline.assets.manifest import LoadedAssetManifest
+from pipeline.assets.models import (
+    AssetBrief,
+    AssetManifest,
+    ComponentSpec,
+    NamedView,
+    ProportionConstraint,
+)
 
 NOW = datetime(2026, 7, 21, 12, 0, tzinfo=timezone.utc)
 
@@ -34,6 +44,29 @@ def _record(**overrides):
     }
     values.update(overrides)
     return build_approval_record(**values)
+
+
+def _loaded_with_views(tmp_path, views, references=None):
+    manifest = AssetManifest(
+        asset_id="velvet-signal",
+        display_name="Velvet Signal",
+        version="1.0.0",
+        source_state="validated",
+        brief=AssetBrief(identity="adult operative"),
+        proportions=ProportionConstraint(
+            provenance_label="B",
+            target_head_ratio=3.0,
+            allowed_range=(2.95, 3.10),
+            measurement_method="total_height_divided_by_crown_to_chin",
+            maturity_constraint="adult",
+            approved_reference="external://approved.png",
+        ),
+        components={"base": ComponentSpec(version="1.0.0", views=views)},
+        references=references or [],
+    )
+    path = tmp_path / "asset.yaml"
+    path.write_text("test fixture is model-backed")
+    return LoadedAssetManifest(manifest=manifest, path=path, root=tmp_path)
 
 
 def test_hash_helpers_are_deterministic(tmp_path):
@@ -96,9 +129,10 @@ def test_source_hash_mismatch_identifies_exact_dependency():
 
 
 def test_inactive_upstream_approval_invalidates_dependent_record():
-    record = _record(upstream_approval_ids=["approval-upstream"])
+    upstream_id = f"approval-{'1' * 24}"
+    record = _record(upstream_approval_ids=[upstream_id])
     upstream = ApprovalState(
-        approval_id="approval-upstream",
+        approval_id=upstream_id,
         active=False,
         causes=[InvalidationCause(dependency="manifest", reason="changed")],
     )
@@ -108,11 +142,11 @@ def test_inactive_upstream_approval_invalidates_dependent_record():
         events=[],
         current_manifest_hash=record.manifest_sha256,
         current_dependency_hashes=record.dependency_hashes,
-        upstream_states={"approval-upstream": upstream},
+        upstream_states={upstream_id: upstream},
     )
 
     assert state.active is False
-    assert state.causes[0].dependency == "approval:approval-upstream"
+    assert state.causes[0].dependency == f"approval:{upstream_id}"
     assert state.causes[0].expected_state == "active"
     assert state.causes[0].observed_state == "inactive"
 
@@ -167,3 +201,86 @@ def test_changed_subject_version_requires_distinct_approval_record():
     new = _record(subject_version="1.0.1")
 
     assert old.record_id != new.record_id
+
+
+def test_approval_and_event_ids_reject_path_traversal():
+    record = _record()
+    with pytest.raises(ValueError, match="record_id"):
+        record.model_copy(update={"record_id": "../outside"}).__class__.model_validate(
+            {**record.model_dump(), "record_id": "../outside"}
+        )
+
+    with pytest.raises(ValueError, match="event_id"):
+        build_invalidation_event(
+            approval_id=record.record_id,
+            invalidated_by="human:test",
+            causes=[InvalidationCause(dependency="manual", reason="test")],
+            created_at=NOW,
+        ).__class__.model_validate(
+            {
+                "schema_version": 1,
+                "event_id": "../../outside",
+                "approval_id": record.record_id,
+                "created_at": NOW,
+                "invalidated_by": "human:test",
+                "causes": [{"dependency": "manual", "reason": "test"}],
+            }
+        )
+
+
+def test_load_rejects_tampered_content_addressed_approval(tmp_path):
+    record = _record()
+    path = write_approval_record(record, tmp_path / "records")
+    data = json.loads(path.read_text())
+    data["dependency_hashes"]["view:base:front"] = "f" * 64
+    path.write_text(json.dumps(data))
+
+    with pytest.raises(ValueError, match="content-addressed approval ID mismatch"):
+        load_approval_record(path)
+
+
+@pytest.mark.parametrize(
+    "role", ["primary", "supplementary", "diagnostic", "style_reference", "audit"]
+)
+def test_approval_hashing_rejects_declared_hash_mismatch_for_every_view_role(
+    tmp_path, role
+):
+    (tmp_path / "view.png").write_bytes(b"actual-reference")
+    loaded = _loaded_with_views(
+        tmp_path,
+        [
+            NamedView(
+                name="view",
+                source="view.png",
+                role=role,
+                sha256="0" * 64,
+            )
+        ],
+    )
+
+    with pytest.raises(ValueError, match="declared sha256 mismatch"):
+        component_dependency_hashes(loaded, "base", tmp_path)
+
+
+def test_top_level_reference_bytes_are_component_approval_dependencies(tmp_path):
+    (tmp_path / "front.png").write_bytes(b"front")
+    reference = tmp_path / "proportion.png"
+    reference.write_bytes(b"approved-proportion-v1")
+    loaded = _loaded_with_views(
+        tmp_path,
+        [NamedView(name="front", source="front.png", role="primary")],
+        [
+            NamedView(
+                name="approved_proportion",
+                source="proportion.png",
+                role="diagnostic",
+            )
+        ],
+    )
+
+    before = component_dependency_hashes(loaded, "base", tmp_path)
+    reference.write_bytes(b"approved-proportion-v2")
+    after = component_dependency_hashes(loaded, "base", tmp_path)
+
+    assert "reference:approved_proportion" in before
+    assert before["reference:approved_proportion"] != after["reference:approved_proportion"]

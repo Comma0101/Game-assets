@@ -1,12 +1,16 @@
 from datetime import datetime, timezone
 from pathlib import Path
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from pipeline.assets.hashing import canonical_json_bytes, canonical_sha256, sha256_file
 from pipeline.assets.manifest import LoadedAssetManifest
-from pipeline.assets.views import resolve_named_views
+from pipeline.assets.views import resolve_named_views, resolve_view_records
+
+_APPROVAL_ID = re.compile(r"^approval-[0-9a-f]{24}$")
+_INVALIDATION_ID = re.compile(r"^invalidation-[0-9a-f]{24}$")
 
 
 class InvalidationCause(BaseModel):
@@ -36,6 +40,22 @@ class ApprovalRecord(BaseModel):
     created_at: datetime
     evidence: list[str] = Field(default_factory=list)
 
+    @field_validator("record_id")
+    @classmethod
+    def _valid_record_id(cls, value: str) -> str:
+        if not _APPROVAL_ID.fullmatch(value):
+            raise ValueError("record_id must be a content-addressed approval ID")
+        return value
+
+    @field_validator("upstream_approval_ids")
+    @classmethod
+    def _valid_upstream_ids(cls, value: list[str]) -> list[str]:
+        if any(not _APPROVAL_ID.fullmatch(item) for item in value):
+            raise ValueError("upstream_approval_ids must contain approval IDs")
+        if len(value) != len(set(value)):
+            raise ValueError("upstream_approval_ids must be unique")
+        return value
+
     @field_validator("created_at")
     @classmethod
     def _aware_datetime(cls, value: datetime) -> datetime:
@@ -53,6 +73,20 @@ class InvalidationEvent(BaseModel):
     created_at: datetime
     invalidated_by: str
     causes: list[InvalidationCause]
+
+    @field_validator("event_id")
+    @classmethod
+    def _valid_event_id(cls, value: str) -> str:
+        if not _INVALIDATION_ID.fullmatch(value):
+            raise ValueError("event_id must be a content-addressed invalidation ID")
+        return value
+
+    @field_validator("approval_id")
+    @classmethod
+    def _valid_approval_id(cls, value: str) -> str:
+        if not _APPROVAL_ID.fullmatch(value):
+            raise ValueError("approval_id must reference an approval record")
+        return value
 
     @field_validator("created_at")
     @classmethod
@@ -100,7 +134,7 @@ def build_approval_record(
         "created_at": created_at or _utc_now(),
         "evidence": list(evidence or []),
     }
-    record_id = f"approval-{canonical_sha256(_json_payload(payload))[:24]}"
+    record_id = _approval_record_id(payload)
     return ApprovalRecord(record_id=record_id, **payload)
 
 
@@ -120,7 +154,7 @@ def build_invalidation_event(
         "invalidated_by": invalidated_by,
         "causes": causes,
     }
-    event_id = f"invalidation-{canonical_sha256(_json_payload(payload))[:24]}"
+    event_id = _invalidation_event_id(payload)
     return InvalidationEvent(event_id=event_id, **payload)
 
 
@@ -139,6 +173,34 @@ def _json_payload(value):
     return value
 
 
+def _approval_record_id(payload) -> str:
+    if isinstance(payload, ApprovalRecord):
+        payload = payload.model_dump(mode="python", exclude={"record_id"})
+    return f"approval-{canonical_sha256(_json_payload(payload))[:24]}"
+
+
+def _invalidation_event_id(payload) -> str:
+    if isinstance(payload, InvalidationEvent):
+        payload = payload.model_dump(mode="python", exclude={"event_id"})
+    return f"invalidation-{canonical_sha256(_json_payload(payload))[:24]}"
+
+
+def _verify_approval_id(record: ApprovalRecord) -> ApprovalRecord:
+    if record.record_id != _approval_record_id(record):
+        raise ValueError(
+            f"content-addressed approval ID mismatch for {record.record_id!r}"
+        )
+    return record
+
+
+def _verify_invalidation_id(event: InvalidationEvent) -> InvalidationEvent:
+    if event.event_id != _invalidation_event_id(event):
+        raise ValueError(
+            f"content-addressed invalidation ID mismatch for {event.event_id!r}"
+        )
+    return event
+
+
 def _write_immutable(model: BaseModel, directory: Path, filename: str) -> Path:
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
@@ -150,15 +212,23 @@ def _write_immutable(model: BaseModel, directory: Path, filename: str) -> Path:
 
 
 def write_approval_record(record: ApprovalRecord, records_dir: Path) -> Path:
-    return _write_immutable(record, records_dir, f"{record.record_id}.json")
+    validated = _verify_approval_id(
+        ApprovalRecord.model_validate(record.model_dump(mode="python"))
+    )
+    return _write_immutable(validated, records_dir, f"{validated.record_id}.json")
 
 
 def write_invalidation_event(event: InvalidationEvent, events_dir: Path) -> Path:
-    return _write_immutable(event, events_dir, f"{event.event_id}.json")
+    validated = _verify_invalidation_id(
+        InvalidationEvent.model_validate(event.model_dump(mode="python"))
+    )
+    return _write_immutable(validated, events_dir, f"{validated.event_id}.json")
 
 
 def load_approval_record(path: Path) -> ApprovalRecord:
-    return ApprovalRecord.model_validate_json(Path(path).read_text())
+    return _verify_approval_id(
+        ApprovalRecord.model_validate_json(Path(path).read_text())
+    )
 
 
 def load_invalidation_events(events_dir: Path) -> list[InvalidationEvent]:
@@ -166,7 +236,9 @@ def load_invalidation_events(events_dir: Path) -> list[InvalidationEvent]:
     if not directory.exists():
         return []
     return [
-        InvalidationEvent.model_validate_json(path.read_text())
+        _verify_invalidation_id(
+            InvalidationEvent.model_validate_json(path.read_text())
+        )
         for path in sorted(directory.glob("*.json"))
     ]
 
@@ -200,17 +272,69 @@ def component_dependency_hashes(
             raise FileNotFoundError(f"missing component input: {sheet_path}")
     else:
         for resolved in resolve_named_views(component, source_root):
-            if resolved.path.exists():
-                hashes[f"view:{component_id}:{resolved.view.name}"] = sha256_file(
-                    resolved.path
-                )
-            elif not allow_missing:
-                raise FileNotFoundError(f"missing component input: {resolved.path}")
+            _add_source_hash(
+                hashes,
+                f"view:{component_id}:{resolved.view.name}",
+                resolved.path,
+                resolved.view.sha256,
+                allow_missing=allow_missing,
+            )
+
+    for resolved in resolve_view_records(loaded.manifest.references, source_root):
+        _add_source_hash(
+            hashes,
+            f"reference:{resolved.view.name}",
+            resolved.path,
+            resolved.view.sha256,
+            allow_missing=allow_missing,
+        )
 
     for dependency in component.dependencies:
         dependency_spec = loaded.manifest.components[dependency]
         hashes[f"component:{dependency}:spec"] = canonical_sha256(dependency_spec)
     return dict(sorted(hashes.items()))
+
+
+def asset_dependency_hashes(
+    loaded: LoadedAssetManifest,
+    source_root: Path,
+    *,
+    allow_missing: bool = False,
+) -> dict[str, str]:
+    """Hash every component input and top-level reference for an asset-wide gate."""
+
+    hashes: dict[str, str] = {}
+    for component_id in loaded.manifest.components:
+        hashes.update(
+            component_dependency_hashes(
+                loaded,
+                component_id,
+                source_root,
+                allow_missing=allow_missing,
+            )
+        )
+    return dict(sorted(hashes.items()))
+
+
+def _add_source_hash(
+    hashes: dict[str, str],
+    dependency: str,
+    path: Path,
+    declared_sha256: str | None,
+    *,
+    allow_missing: bool,
+) -> None:
+    if not path.exists():
+        if not allow_missing:
+            raise FileNotFoundError(f"missing component input: {path}")
+        return
+    observed = sha256_file(path)
+    if declared_sha256 is not None and declared_sha256 != observed:
+        raise ValueError(
+            f"declared sha256 mismatch for {dependency!r}: "
+            f"expected {declared_sha256}, observed {observed}"
+        )
+    hashes[dependency] = observed
 
 
 def _append_unique(
