@@ -37,12 +37,24 @@ from pipeline.assets.validation import (
 from pipeline.config import load_config
 from pipeline.pipeline import convert_batch, generate_batch
 from pipeline.providers.base import PackageRequest
+from pipeline.render2d.frame_validation import (
+    FrameValidationMetrics,
+    validate_frame_metrics,
+)
+from pipeline.render2d.manifests import load_animation_manifest
+from pipeline.render2d.reporting import (
+    AnimationPerformanceInput,
+    build_performance_report,
+    write_performance_report,
+)
 from pipeline.registry import get_provider_preparer
 from pipeline.species import mark_approved
 
 app = typer.Typer(help="3D asset pipeline")
 asset_app = typer.Typer(help="Manifest-driven generic asset operations")
+render2d_app = typer.Typer(help="Prerendered 2D validation and reporting")
 app.add_typer(asset_app, name="asset")
+asset_app.add_typer(render2d_app, name="render2d")
 
 _CONFIG_OPT = typer.Option(Path("config.yaml"), "--config", help="Path to config.yaml")
 _MANIFEST_OPT = typer.Option(
@@ -431,6 +443,33 @@ def validate_asset_references(
     )
     report = validate_reference_set(loaded, source_root, evidence)
     typer.echo(str(write_reference_set_report(report, output)))
+
+
+@render2d_app.command("validate-manifest")
+def validate_render2d_manifest(manifest: Path) -> None:
+    animation = load_animation_manifest(manifest)
+    typer.echo(f"valid {animation.name} {animation.frame_count} frames")
+
+
+@render2d_app.command("validate-frames")
+def validate_render2d_frames(metrics: Path) -> None:
+    evidence = FrameValidationMetrics.model_validate_json(metrics.read_text())
+    report = validate_frame_metrics(evidence)
+    typer.echo(report.status)
+    for issue in report.issues:
+        typer.echo(f"{issue.severity}\t{issue.code}\t{issue.message}")
+    if report.status == "fail":
+        raise typer.Exit(code=1)
+
+
+@render2d_app.command("performance-report")
+def render2d_performance_report(
+    metrics: Path,
+    output: Path = typer.Option(..., "--output"),
+) -> None:
+    evidence = AnimationPerformanceInput.model_validate_json(metrics.read_text())
+    report = build_performance_report(evidence)
+    typer.echo(str(write_performance_report(report, output)))
 
 
 if __name__ == "__main__":

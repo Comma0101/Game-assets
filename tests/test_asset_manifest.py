@@ -134,8 +134,41 @@ def test_repository_velvet_template_loads():
         "accessories",
         "communicator",
     }
-    assert loaded.manifest.proportions.target_head_ratio == 3.0
+    assert loaded.manifest.delivery_mode == "prerendered_2d"
+    assert loaded.manifest.source_mode == "blender_3d_animation"
+    assert loaded.manifest.secondary_outputs == ["glb_prototype"]
+    assert loaded.manifest.proportions.status == "pending_art_lock"
+    assert loaded.manifest.proportions.target_head_ratio is None
+    assert loaded.manifest.proportions.allowed_range is None
     assert loaded.manifest.proportions.maturity_constraint == "adult"
+    assert [
+        profile.target_height_px
+        for profile in loaded.manifest.prerendered_2d.render_profiles
+    ] == [120, 160, 200, 240, 280]
+    assert all(
+        profile.source_scale in {2, 4}
+        for profile in loaded.manifest.prerendered_2d.render_profiles
+    )
+    assert loaded.manifest.prerendered_2d.face.methods == [
+        "minimal_3d_controls",
+        "texture_material_states",
+        "post_render_2d_overlays",
+    ]
+    assert [
+        animation.name for animation in loaded.manifest.prerendered_2d.animations
+    ] == [
+        "idle_observing",
+        "signal_reading",
+        "picked_up_and_released",
+        "edge_sitting",
+        "focus_loop",
+        "sleep_loop",
+        "welcome_back",
+        "completion_ritual",
+    ]
+    assert [
+        animation.milestone for animation in loaded.manifest.prerendered_2d.animations
+    ] == [1, 1, 1, 2, 2, 2, 2, 2]
 
 
 def _prerendered_spec(**overrides):

@@ -1,4 +1,8 @@
+from pathlib import Path
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from pipeline.assets.hashing import canonical_json_bytes
 
 
 class AnimationPerformanceInput(BaseModel):
@@ -57,3 +61,14 @@ def build_performance_report(
         ),
         alpha_bbox=metrics.alpha_bbox,
     )
+
+
+def write_performance_report(
+    report: AnimationPerformanceReport, path: Path
+) -> Path:
+    """Write an immutable, deterministic runtime performance report."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("xb") as output:
+        output.write(canonical_json_bytes(report) + b"\n")
+    return path

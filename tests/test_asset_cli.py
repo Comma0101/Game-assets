@@ -4,6 +4,7 @@ from pathlib import Path
 from typer.testing import CliRunner
 
 from pipeline.cli import app
+from pipeline.render2d.manifests import AnimationManifest, write_animation_manifest
 
 runner = CliRunner()
 
@@ -18,6 +19,15 @@ def test_top_level_keeps_legacy_commands_and_adds_asset_group():
     assert result.exit_code == 0, result.output
     for command in ("generate", "approve", "convert", "asset"):
         assert command in result.output
+
+
+def test_asset_render2d_group_exposes_validation_and_reporting_commands():
+    result = runner.invoke(app, ["asset", "render2d", "--help"])
+
+    assert result.exit_code == 0, result.output
+    assert "validate-manifest" in result.output
+    assert "validate-frames" in result.output
+    assert "performance-report" in result.output
 
 
 def test_asset_validate_reports_manifest_identity():
@@ -422,3 +432,103 @@ def test_asset_validate_references_writes_source_bound_report(tmp_path):
     report = json.loads(output.read_text())
     assert report["status"] == "review_required"
     assert "view:base:front" in report["source_hashes"]
+
+
+def _good_frame_metrics():
+    return {
+        "target_height_px": 200,
+        "face_readable": True,
+        "blink_readable": True,
+        "gaze_readable": True,
+        "mature_identity_preserved": True,
+        "anchor_max_drift_px": 0.5,
+        "size_max_delta_ratio": 0.01,
+        "silhouette_flicker_score": 0.01,
+        "facial_flicker_score": 0.01,
+        "hair_flicker_score": 0.01,
+        "texture_crawl_score": 0.01,
+        "loop_seam_score": 0.01,
+        "transition_seam_score": 0.01,
+        "alpha_halo_on_light": False,
+        "alpha_halo_on_dark": False,
+        "background_contamination_pixels": 0,
+        "cropped_accessories": False,
+        "feet_max_drift_px": 0.5,
+        "empty_canvas_ratio": 0.4,
+        "atlas_padding_px": 4,
+        "constant_attention_required": False,
+    }
+
+
+def test_asset_render2d_validates_runtime_manifest_and_frame_evidence(tmp_path):
+    animation_path = write_animation_manifest(
+        AnimationManifest(
+            name="idle_observing",
+            fps=18,
+            loop=True,
+            frame_count=144,
+            unique_frame_count=120,
+            atlas="atlas.png",
+            frames_directory="frames",
+            source_action="VEL_IDLE_Observing",
+        ),
+        tmp_path / "animation.json",
+    )
+    animation = runner.invoke(
+        app, ["asset", "render2d", "validate-manifest", str(animation_path)]
+    )
+    assert animation.exit_code == 0, animation.output
+    assert "valid idle_observing" in animation.output
+
+    metrics = tmp_path / "metrics.json"
+    metrics.write_text(json.dumps(_good_frame_metrics()))
+    frames = runner.invoke(
+        app, ["asset", "render2d", "validate-frames", str(metrics)]
+    )
+    assert frames.exit_code == 0, frames.output
+    assert frames.output.splitlines()[0] == "pass"
+
+
+def test_asset_render2d_frame_failure_uses_nonzero_exit(tmp_path):
+    metrics = _good_frame_metrics()
+    metrics["face_readable"] = False
+    path = tmp_path / "bad-metrics.json"
+    path.write_text(json.dumps(metrics))
+
+    result = runner.invoke(
+        app, ["asset", "render2d", "validate-frames", str(path)]
+    )
+
+    assert result.exit_code == 1
+    assert "target_size_face_unreadable" in result.output
+
+
+def test_asset_render2d_writes_performance_report(tmp_path):
+    metrics = tmp_path / "performance-input.json"
+    metrics.write_text(
+        json.dumps(
+            {
+                "source_frame_count": 144,
+                "unique_frame_count": 120,
+                "atlas_width_px": 2048,
+                "atlas_height_px": 2048,
+                "disk_size_bytes": 1500000,
+                "duration_seconds": 8.0,
+                "occupied_pixel_sum": 4000000,
+                "frame_canvas_pixels": 50000,
+                "alpha_bbox": [10, 20, 180, 260],
+            }
+        )
+    )
+    output = tmp_path / "performance-report.json"
+
+    result = runner.invoke(
+        app,
+        [
+            "asset", "render2d", "performance-report", str(metrics),
+            "--output", str(output),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(output.read_text())["duplicate_frame_savings"] == 24
