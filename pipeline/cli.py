@@ -21,6 +21,8 @@ from pipeline.assets.approvals import (
 from pipeline.assets.views import authoritative_views
 from pipeline.config import load_config
 from pipeline.pipeline import convert_batch, generate_batch
+from pipeline.providers.base import PackageRequest
+from pipeline.registry import get_provider_preparer
 from pipeline.species import mark_approved
 
 app = typer.Typer(help="3D asset pipeline")
@@ -285,6 +287,30 @@ def reconcile_asset_approval(
         typer.echo("active")
     else:
         typer.echo(str(events_dir / f"{event.event_id}.json"))
+
+
+@asset_app.command("package")
+def package_asset_component(
+    component: str,
+    provider: str = typer.Option(..., "--provider"),
+    manifest: Path = _MANIFEST_OPT,
+    source_root: Path = typer.Option(..., "--source-root"),
+    output: Path = typer.Option(..., "--output"),
+) -> None:
+    loaded = load_asset_manifest(manifest)
+    try:
+        preparer = get_provider_preparer(provider)
+    except KeyError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    result = preparer.prepare(
+        PackageRequest(
+            manifest=loaded,
+            component_id=component,
+            source_root=source_root,
+            output_root=output,
+        )
+    )
+    typer.echo(str(result.manifest_path))
 
 
 if __name__ == "__main__":

@@ -292,3 +292,23 @@ def test_reconcile_records_a_deleted_source_as_hash_invalidation(tmp_path):
     event = Path(result.output.strip()).read_text()
     assert '"dependency":"view:base:front"' in event
     assert '"observed_sha256":null' in event
+
+
+def test_asset_package_prepares_manual_inputs_only(tmp_path):
+    manifest, source_root = _write_materialized_manifest(tmp_path)
+
+    result = runner.invoke(
+        app,
+        [
+            "asset", "package", "base",
+            "--provider", "meshy",
+            "--manifest", str(manifest),
+            "--source-root", str(source_root),
+            "--output", str(tmp_path / "packages"),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    package_manifest = Path(result.output.strip())
+    assert package_manifest.name == "package.json"
+    assert '"contains_provider_output":false' in package_manifest.read_text()
