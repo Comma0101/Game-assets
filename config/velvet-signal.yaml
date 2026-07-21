@@ -1,0 +1,129 @@
+schema_version: 1
+profile_id: velvet-signal
+asset_manifest: ../assets/velvet-signal/asset.yaml
+assets_dir: ../assets
+delivery_mode: prerendered_2d
+source_mode: blender_3d_animation
+secondary_outputs: [glb_prototype]
+
+milestones:
+  active: A
+  milestone_b_gate:
+    required_input: real_gpt_work_production_export
+    required_validation_status: pass
+    required_approval_kind: AI3D_INPUT_APPROVED
+    primary_completion_verdict: READY_FOR_2D_DESKTOP_RUNTIME_PROTOTYPE
+    secondary_optional_verdict: READY_FOR_REALTIME_3D_BAKEOFF
+
+render2d:
+  camera:
+    status: pending_art_lock
+    projection: orthographic
+    view_label: slight_three_quarter
+    transparent_background: true
+    fixed_scale: true
+    ground_anchor: [0.5, 1.0]
+    lighting_profile: velvet_desktop_soft
+    depth_of_field: false
+    permanent_bloom: false
+  target_heights_px: [120, 160, 200, 240, 280]
+  source_scale_by_target:
+    120: 4
+    160: 4
+    200: 4
+    240: 2
+    280: 2
+  downsample_filter: lanczos
+  alpha_mode: straight
+  canonical_outputs:
+    - png_frame_sequences
+    - sprite_atlases
+    - animation_manifests
+  optional_outputs:
+    - webp_preview
+    - video_preview
+    - glb_prototype
+  first_animation_milestone:
+    - idle_observing
+    - signal_reading
+    - picked_up_and_released
+  second_animation_milestone:
+    - edge_sitting
+    - focus_loop
+    - sleep_loop
+    - welcome_back
+    - completion_ritual
+  fps_range: [12, 24]
+  idle_duration_seconds: [6, 15]
+  action_duration_seconds: [1, 8]
+  atlas_padding_px: 4
+  held_frames_allowed: true
+  deduplicate_identical_frames: true
+
+input_policy:
+  named_views_authoritative: true
+  default_input_layout: named_views
+  split_sheets_only_when_layout: horizontal_sheet
+  source_sheets_reference_only: true
+  preserve_originals: true
+  hash_algorithm: sha256
+
+proportions:
+  status: pending_art_lock
+  provenance_label: "B — 3.0 heads"
+  target_head_ratio: null
+  allowed_range: null
+  measurement_method: total_height_divided_by_crown_to_chin
+  maturity_constraint: adult
+  approved_reference: null
+  discrepancy: >-
+    The 3.0-head value remains historical provenance and is not a geometry rule until
+    a final production reference explicitly locks a target. Preserve mature adult
+    identity and record measurements without automatic deformation.
+  conflict_result: review_required
+  auto_rescale_on_conflict: false
+
+approvals:
+  records_dir: ../assets/velvet-signal/approvals/records
+  invalidations_dir: ../assets/velvet-signal/approvals/invalidations
+  immutable_records: true
+  validity_basis:
+    - manifest_hash
+    - source_hashes
+    - dependency_hashes
+    - upstream_approval_state
+    - invalidation_events
+
+provider_packages:
+  output_dir: ../assets/velvet-signal/packages
+  mode: manual_upload
+  deterministic: true
+  network_access: false
+  providers:
+    - meshy
+    - tripo
+    - rodin
+    - trellis
+
+candidates:
+  output_dir: ../assets/velvet-signal/candidates
+  preserve_original_download: true
+  require_source_package: true
+  unknown_metadata_policy: record_unknown
+  never_fabricate_output: true
+  allowed_dispositions:
+    - accept_as_animation_source
+    - accept_as_fixed_view_render_source
+    - accept_as_body_volume_reference
+    - accept_as_hair_mass_reference
+    - accept_as_material_reference
+    - accept_as_realtime_3d_candidate
+    - reject
+
+blender:
+  enabled_in_milestone_a: false
+  primary_role: animation_source_for_fixed_camera_rendering
+  optimize_for_fixed_camera: true
+  archival_glb_optional: true
+  deferred_import: bpy
+  normal_pytest_must_not_import_bpy: true

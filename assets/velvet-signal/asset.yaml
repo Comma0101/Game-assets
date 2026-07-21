@@ -1,0 +1,206 @@
+schema_version: 1
+asset_id: velvet-signal
+display_name: Velvet Signal Companion
+version: 1.0.0
+source_state: awaiting_real_gpt_work_export
+milestone_b_gate: AI3D_INPUT_APPROVED
+delivery_mode: prerendered_2d
+source_mode: blender_3d_animation
+secondary_outputs: [glb_prototype]
+
+prerendered_2d:
+  camera:
+    status: pending_art_lock
+    projection: orthographic
+    view_label: slight_three_quarter
+    azimuth_degrees: null
+    elevation_degrees: null
+    orthographic_scale: null
+    transparent_background: true
+    fixed_scale: true
+    ground_anchor: [0.5, 1.0]
+    lighting_profile: velvet_desktop_soft
+    depth_of_field: false
+    permanent_bloom: false
+  render_profiles:
+    - {name: desktop_120, target_height_px: 120, source_scale: 4, downsample_filter: lanczos}
+    - {name: desktop_160, target_height_px: 160, source_scale: 4, downsample_filter: lanczos}
+    - {name: desktop_200, target_height_px: 200, source_scale: 4, downsample_filter: lanczos}
+    - {name: desktop_240, target_height_px: 240, source_scale: 2, downsample_filter: lanczos}
+    - {name: desktop_280, target_height_px: 280, source_scale: 2, downsample_filter: lanczos}
+  canonical_outputs:
+    - png_frame_sequences
+    - sprite_atlases
+    - animation_manifests
+  optional_outputs: [webp_preview, video_preview]
+  face:
+    methods:
+      - minimal_3d_controls
+      - texture_material_states
+      - post_render_2d_overlays
+    texture_states:
+      - neutral
+      - blink
+      - half_blink
+      - tired
+      - faint_smile
+      - concerned
+      - annoyed
+      - focused
+      - sleeping
+    overlay_capabilities:
+      - eye_correction
+      - iris_pupil_identity
+      - eyelid_correction
+      - eyebrow_correction
+      - mouth_correction
+      - subtle_expression_cleanup
+    target_height_range_px: [160, 280]
+    required_acceptance:
+      - recognizable_identity
+      - mature_expression
+      - readable_eyes
+      - readable_blink
+      - readable_gaze
+      - readable_subtle_emotion
+  animations:
+    - name: idle_observing
+      milestone: 1
+      fps: 18
+      loop: true
+      duration_range_seconds: [6.0, 15.0]
+      source_action: VEL_IDLE_Observing
+      interruptible: true
+      attention_level: low
+      required_evidence: [blender_viewport, transparent_high_resolution_frames, preview_280, preview_200, preview_160, bright_background, dark_background, sprite_atlas, animation_manifest, loop_transition_report]
+    - name: signal_reading
+      milestone: 1
+      fps: 18
+      loop: true
+      duration_range_seconds: [4.0, 8.0]
+      source_action: VEL_SIGNAL_Reading
+      interruptible: true
+      attention_level: medium
+      required_evidence: [blender_viewport, transparent_high_resolution_frames, preview_280, preview_200, preview_160, bright_background, dark_background, sprite_atlas, animation_manifest, loop_transition_report]
+    - name: picked_up_and_released
+      milestone: 1
+      fps: 24
+      loop: false
+      duration_range_seconds: [1.0, 4.0]
+      source_action: VEL_INTERACT_PickedUpReleased
+      interruptible: false
+      attention_level: high
+      required_evidence: [blender_viewport, transparent_high_resolution_frames, preview_280, preview_200, preview_160, bright_background, dark_background, sprite_atlas, animation_manifest, loop_transition_report]
+    - {name: edge_sitting, milestone: 2, fps: 18, loop: true, duration_range_seconds: [6.0, 15.0], source_action: VEL_IDLE_EdgeSitting, interruptible: true, attention_level: low}
+    - {name: focus_loop, milestone: 2, fps: 18, loop: true, duration_range_seconds: [6.0, 15.0], source_action: VEL_IDLE_Focus, interruptible: true, attention_level: low}
+    - {name: sleep_loop, milestone: 2, fps: 12, loop: true, duration_range_seconds: [6.0, 15.0], source_action: VEL_IDLE_Sleep, interruptible: true, attention_level: low}
+    - {name: welcome_back, milestone: 2, fps: 18, loop: false, duration_range_seconds: [1.0, 8.0], source_action: VEL_EVENT_WelcomeBack, interruptible: false, attention_level: medium}
+    - {name: completion_ritual, milestone: 2, fps: 18, loop: false, duration_range_seconds: [1.0, 8.0], source_action: VEL_EVENT_CompletionRitual, interruptible: false, attention_level: medium}
+  budgets:
+    fps_range: [12, 24]
+    idle_duration_seconds: [6.0, 15.0]
+    action_duration_seconds: [1.0, 8.0]
+    atlas_padding_px: 4
+    allow_held_frames: true
+    deduplicate_identical_frames: true
+  correction_stage_non_destructive: true
+
+brief:
+  identity: mature adult Velvet Signal operative with the approved narrow-eyed identity and silhouette
+  intended_use: rigged real-time companion character with a separate coat, hair, accessories, and Signal Communicator
+  production_constraints:
+    - Preserve the approved mature adult silhouette and facial identity.
+    - Keep base, coat, and Signal Communicator as separate reconstruction objects.
+    - Treat named views as authoritative and source sheets as reference-only.
+    - Never auto-compress the body to resolve the disputed 3.0-head label.
+  rejection_criteria:
+    - juvenile or cute identity drift
+    - coat fused into the torso or hands
+    - invented shorts, skirt, exposed-thigh gaps, or thigh-high separation
+    - mirrored asymmetric coat drape
+    - communicator changed into a phone or tablet
+    - invented straps, cables, controls, or floating UI
+
+proportions:
+  status: pending_art_lock
+  provenance_label: "B — 3.0 heads"
+  target_head_ratio: null
+  allowed_range: null
+  measurement_method: total_height_divided_by_crown_to_chin
+  maturity_constraint: adult
+  approved_reference: null
+  discrepancy: >-
+    The 3.0-head text was a possible desktop-readability idea and a provenance label,
+    not a final art lock. Preserve the unmistakably adult approved silhouette and
+    record measurements without enforcing or auto-deforming to this ratio.
+  conflict_result: review_required
+  auto_rescale_on_conflict: false
+
+components:
+  base:
+    version: 1.0.0
+    dependencies: []
+    input_layout: named_views
+    views:
+      - {name: front, source: 01_Base/01_base_front.png, role: primary, provider_tag: front, sha256: null}
+      - {name: left, source: 01_Base/02_base_left_side.png, role: primary, provider_tag: left, sha256: null}
+      - {name: back, source: 01_Base/03_base_back.png, role: primary, provider_tag: back, sha256: null}
+      - {name: front_three_quarter, source: 01_Base/04_base_three_quarter_front.png, role: primary, provider_tag: front-left three-quarter, sha256: null}
+      - {name: source_sheet, source: 00_SourceSheets/base_master_sheet.png, role: audit, sha256: null}
+  hair:
+    version: 1.0.0
+    dependencies: [base]
+    input_layout: named_views
+    views:
+      - {name: front, source: 02_Hair/08_hair_front.png, role: supplementary, sha256: null}
+      - {name: side, source: 02_Hair/09_hair_side.png, role: supplementary, sha256: null}
+      - {name: back, source: 02_Hair/10_hair_back.png, role: supplementary, sha256: null}
+      - {name: three_quarter, source: 02_Hair/11_hair_three_quarter.png, role: supplementary, sha256: null}
+      - {name: top, source: 02_Hair/12_hair_top.png, role: supplementary, sha256: null}
+      - {name: exploded_masses, source: 02_Hair/hair_exploded_mass_groups.png, role: diagnostic, sha256: null}
+      - {name: source_sheet, source: 00_SourceSheets/hair_master_sheet.png, role: audit, sha256: null}
+  coat:
+    version: 1.0.0
+    dependencies: [base]
+    input_layout: named_views
+    views:
+      - {name: front, source: 03_Coat/13_coat_front.png, role: primary, provider_tag: front, sha256: null}
+      - {name: left, source: 03_Coat/14_coat_left_side.png, role: primary, provider_tag: left, sha256: null}
+      - {name: back, source: 03_Coat/15_coat_back.png, role: primary, provider_tag: back, sha256: null}
+      - {name: front_three_quarter, source: 03_Coat/16_coat_three_quarter_front.png, role: primary, provider_tag: front-left three-quarter, sha256: null}
+      - {name: back_three_quarter, source: 03_Coat/17_coat_three_quarter_back.png, role: supplementary, sha256: null}
+      - {name: exploded_construction, source: 03_Coat/coat_exploded_construction.png, role: diagnostic, sha256: null}
+      - {name: source_sheet, source: 00_SourceSheets/coat_master_sheet.png, role: audit, sha256: null}
+  communicator:
+    version: 1.0.0
+    dependencies: [base]
+    input_layout: named_views
+    views:
+      - {name: front, source: 04_Communicator/18_communicator_closed_front.png, role: primary, provider_tag: front, sha256: null}
+      - {name: left, source: 04_Communicator/20_communicator_left_side.png, role: primary, provider_tag: left, sha256: null}
+      - {name: back, source: 04_Communicator/19_communicator_closed_back.png, role: primary, provider_tag: back, sha256: null}
+      - {name: front_three_quarter, source: 04_Communicator/24_communicator_three_quarter.png, role: primary, provider_tag: front-left three-quarter, sha256: null}
+      - {name: right, source: 04_Communicator/21_communicator_right_side.png, role: supplementary, sha256: null}
+      - {name: top, source: 04_Communicator/22_communicator_top.png, role: supplementary, sha256: null}
+      - {name: bottom, source: 04_Communicator/23_communicator_bottom.png, role: supplementary, sha256: null}
+      - {name: open_active, source: 04_Communicator/25_communicator_open_active.png, role: supplementary, sha256: null}
+      - {name: hand_scale, source: 04_Communicator/26_communicator_hand_scale.png, role: diagnostic, sha256: null}
+      - {name: emissive, source: 04_Communicator/communicator_emissive_reference.png, role: diagnostic, sha256: null}
+      - {name: orthographic_source_sheet, source: 00_SourceSheets/communicator_orthographic_master_sheet.png, role: audit, sha256: null}
+      - {name: active_source_sheet, source: 00_SourceSheets/communicator_active_master_sheet.png, role: audit, sha256: null}
+  accessories:
+    version: 1.0.0
+    dependencies: [coat, communicator]
+    input_layout: reference_only
+    views:
+      - {name: communicator_attachment, source: 05_Accessories/communicator_attachment_sheet.png, role: supplementary, sha256: null}
+      - {name: primary_signal_strap, source: 05_Accessories/primary_signal_strap_sheet.png, role: supplementary, sha256: null}
+      - {name: coat_hardware, source: 05_Accessories/coat_hardware_sheet.png, role: supplementary, sha256: null}
+      - {name: ear_device, source: 05_Accessories/ear_device_sheet.png, role: supplementary, sha256: null}
+      - {name: source_sheet, source: 00_SourceSheets/accessories_master_sheet.png, role: audit, sha256: null}
+
+references:
+  - {name: approved_concept_board, source: 00_SourceSheets/approved_concept_board_style_reference_only.png, role: style_reference, sha256: null}
+  - {name: approved_proportion_comparison, source: 00_SourceSheets/approved_proportion_comparison.png, role: diagnostic, sha256: null}
+  - {name: geometry_clay, source: 06_Clay/27_geometry_clay_views.png, role: diagnostic, sha256: null}
+  - {name: final_appearance, source: 07_FinalReference/28_final_appearance_reference.png, role: style_reference, sha256: null}

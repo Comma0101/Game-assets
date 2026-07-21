@@ -3,3 +3,32 @@ __pycache__/
 .venv/
 species/
 !species/.gitkeep
+
+# Secrets and local credentials
+.env
+.env.*
+!.env.example
+*credentials*.json
+*credentials*.yaml
+*.pem
+
+# Python/tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.cache/
+
+# Model weights are dependencies, never repository assets
+*.ckpt
+*.safetensors
+*.pt
+*.pth
+*.onnx
+
+# Unapproved and temporary asset work
+assets/**/raw-unapproved/
+assets/**/tmp/
+assets/**/temp/
+assets/**/render-cache/
+assets/**/temporary-renders/
+*.blend[0-9]*
